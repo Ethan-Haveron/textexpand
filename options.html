@@ -223,10 +223,6 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 32px 32px 0 0;
-      align-self: start;
-      position: sticky;
-      top: 0;
     }
 
     .view-actions .btn svg {
@@ -234,14 +230,6 @@
       height: 14px;
     }
 
-    @media (max-width: 1020px) {
-      .view-actions {
-        order: -1;
-        position: static;
-        justify-content: flex-end;
-        padding: 16px 20px 0;
-      }
-    }
 
     .pane-count {
       display: inline-flex;
@@ -345,7 +333,7 @@
     /* Shortcuts 2-column split */
     .shortcuts-split {
       display: grid;
-      grid-template-columns: 300px minmax(0, 1fr) auto;
+      grid-template-columns: 300px minmax(0, 1fr);
       flex: 1;
       min-height: 100vh;
     }
@@ -1933,8 +1921,30 @@
       gap: 4px;
     }
 
+    /* Centre editor + insert panel in the space right of the list.
+       Editor caps at ~880px, panel is 320px, 40px gap, 48px side padding. */
     .editor-pane {
+      width: 100%;
+      max-width: 1336px;
+      margin: 0 auto;
       padding: 32px 48px 96px;
+    }
+
+    .editor-header {
+      flex-wrap: wrap;
+    }
+
+    .editor-header-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-left: auto;
+    }
+
+    .header-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
     }
 
     .editor-header {
@@ -2030,12 +2040,22 @@
                   <h1 id="editor-heading">Edit Shortcut</h1>
                   <span class="count-pill" id="editor-mode-pill">Ready</span>
                 </div>
-                <div class="active-toggle">
-                  <span>Active</span>
-                  <label class="switch-label" title="Turn this shortcut on or off">
-                    <input type="checkbox" id="field-enabled" checked />
-                    <span class="switch-track"></span>
-                  </label>
+                <div class="editor-header-right">
+                  <div class="active-toggle">
+                    <span>Active</span>
+                    <label class="switch-label" title="Turn this shortcut on or off">
+                      <input type="checkbox" id="field-enabled" checked />
+                      <span class="switch-track"></span>
+                    </label>
+                  </div>
+                  <span class="header-divider" aria-hidden="true"></span>
+                  <div class="view-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" data-view="sandbox">Sandbox</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-view="settings" aria-label="Settings">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                      Settings
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -2169,13 +2189,6 @@
               </div>
             </form>
           </main>
-          <div class="view-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-view="sandbox">Sandbox</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-view="settings" aria-label="Settings">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-              Settings
-            </button>
-          </div>
         </div>
       </section>
       <section class="view-panel" id="view-sandbox" role="tabpanel">
