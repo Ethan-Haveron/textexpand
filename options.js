@@ -107,9 +107,7 @@
     btnTbLink: document.getElementById("btn-tb-link"),
     btnCancel: document.getElementById("btn-cancel"),
     insertPanel: document.getElementById("insert-panel"),
-    btnTbMore: null,
-    morePopover: null,
-    moreNestList: document.getElementById("more-nest-list"),
+    nestList: document.getElementById("nest-list"),
     // Field builder modal
     fieldModalBackdrop: document.getElementById("field-modal-backdrop"),
     fieldModalTitle: document.getElementById("field-modal-title"),
@@ -465,15 +463,15 @@
     return { prefix, keyword, fullTrigger: prefix + keyword };
   }
 
-  function renderMoreNestList() {
-    if (!els.moreNestList) return;
-    els.moreNestList.innerHTML = "";
+  function renderNestList() {
+    if (!els.nestList) return;
+    els.nestList.innerHTML = "";
     const candidates = snippets.filter((s) => s.id !== activeSnippetId && s.trigger);
     if (candidates.length === 0) {
       const empty = document.createElement("div");
       empty.style.cssText = "padding:6px 10px;font-size:12px;color:#71717a;font-style:italic;";
       empty.textContent = "Save another shortcut to nest it";
-      els.moreNestList.appendChild(empty);
+      els.nestList.appendChild(empty);
       return;
     }
 
@@ -492,7 +490,7 @@
       trigSpan.textContent = s.trigger;
 
       btn.append(nameSpan, trigSpan);
-      els.moreNestList.appendChild(btn);
+      els.nestList.appendChild(btn);
     });
   }
 
@@ -866,7 +864,7 @@
         editable: true,
         synced,
         icon: "¶",
-        displayLabel: label || "Multi-line",
+        displayLabel: label || "Long text",
         label,
         fallback
       };
@@ -989,7 +987,7 @@
       return `{{${syncPrefix}toggle${star}:${cleanLabel}|${text}}}`;
     }
 
-    // Default: fill (Short Text)
+    // Default: fill (Text field)
     const cleanLabel = label || "Field";
     if (fallback) return `{{${syncPrefix}fill:${cleanLabel}|${fallback}}}`;
     return `{{${syncPrefix}fill:${cleanLabel}}}`;
@@ -1441,45 +1439,7 @@
     });
   }
 
-  // ---- + More Popover ----
-  function closeMorePopover() {
-    if (els.morePopover) {
-      els.morePopover.classList.remove("open");
-    }
-  }
-
-  function toggleMorePopover() {
-    if (!els.morePopover || !els.btnTbMore) return;
-    if (els.morePopover.classList.contains("open")) {
-      closeMorePopover();
-      return;
-    }
-
-    saveVisualRange();
-    renderMoreNestList();
-    els.morePopover.classList.add("open");
-
-    // Position above the "+ More" button (falls back below if too close to top)
-    const rect = els.btnTbMore.getBoundingClientRect();
-    const popRect = els.morePopover.getBoundingClientRect();
-    const margin = 8;
-
-    let left = rect.right - popRect.width;
-    if (left < margin) left = margin;
-    if (left + popRect.width > window.innerWidth - margin) {
-      left = window.innerWidth - popRect.width - margin;
-    }
-
-    let top = rect.top - popRect.height - 8;
-    if (top < margin) {
-      top = Math.min(rect.bottom + 8, window.innerHeight - popRect.height - margin);
-    }
-
-    els.morePopover.style.left = `${Math.round(left)}px`;
-    els.morePopover.style.top = `${Math.round(top)}px`;
-  }
-
-  // ---- Input Field Builder / Pill Editor Modal ----
+  // ---- Field Builder / Pill Editor Modal ----
   let selectedFieldType = "fill";
 
   function setFieldModalType(type) {
@@ -1517,16 +1477,17 @@
   }
 
   function openFieldModal({ pillEl = null, initialType = "fill" } = {}) {
-    closeMorePopover();
     saveVisualRange();
     editingPillEl = pillEl;
 
     if (pillEl) {
       const info = parseTokenInfo(pillEl.dataset.token || "");
-      els.fieldModalTitle.textContent = "Edit Input Field";
-      els.fieldModalSubmit.textContent = "Update Field";
-      setFieldModalType(info.fieldType || "fill");
-      els.fmLabel.value = info.label || "";
+      els.fieldModalTitle.textContent = "Edit field";
+      els.fieldModalSubmit.textContent = "Update field";
+      // Legacy {{name}} fields open as a Text field labelled "Name"
+      const isLegacyName = info.fieldType === "name";
+      setFieldModalType(isLegacyName ? "fill" : info.fieldType || "fill");
+      els.fmLabel.value = info.label || (isLegacyName ? "Name" : "");
       els.fmFallback.value = info.fallback || "";
       els.fmOptions.value = Array.isArray(info.options) ? info.options.join("\n") : "";
       els.fmToggleText.value = info.toggleText || "";
@@ -1534,8 +1495,8 @@
       els.fmSync.checked = Boolean(info.synced);
       setFmDateDefault(info.fieldType === "datepick" ? info.fallback : "today");
     } else {
-      els.fieldModalTitle.textContent = "Insert Input Field";
-      els.fieldModalSubmit.textContent = "Insert Field";
+      els.fieldModalTitle.textContent = "Add field";
+      els.fieldModalSubmit.textContent = "Add field";
       setFieldModalType(initialType);
       els.fmLabel.value = "";
       els.fmFallback.value = "";
@@ -1644,7 +1605,6 @@
   }
 
   function openDateModal({ pillEl = null, initialShow = "date" } = {}) {
-    if (typeof closeMorePopover === "function") closeMorePopover();
     saveVisualRange();
     editingDatePillEl = pillEl;
 
@@ -1697,7 +1657,6 @@
 
   // ---- Static Link Modal ----
   function openLinkModal() {
-    closeMorePopover();
     saveVisualRange();
 
     let selectedText = "";
@@ -1779,7 +1738,7 @@
 
     clearFormError();
     renderFolderSuggestions();
-    renderMoreNestList();
+    renderNestList();
     renderList();
     captureEditorBaseline();
   }
@@ -1812,7 +1771,7 @@
 
     clearFormError();
     renderFolderSuggestions();
-    renderMoreNestList();
+    renderNestList();
     renderList();
     captureEditorBaseline();
     els.fieldLabel.focus();
@@ -1910,7 +1869,7 @@
     els.btnDelete.style.display = "inline-flex";
     els.btnDuplicate.style.display = "inline-flex";
     renderFolderSuggestions();
-    renderMoreNestList();
+    renderNestList();
     renderList();
     captureEditorBaseline();
 
@@ -2164,16 +2123,7 @@
       });
     });
 
-    // Global click-outside & keyboard shortcuts
-    document.addEventListener("click", (e) => {
-      if (
-        els.morePopover &&
-        els.morePopover.classList.contains("open") &&
-        !els.morePopover.contains(e.target)
-      ) {
-        closeMorePopover();
-      }
-    });
+    // Global keyboard shortcuts
 
     document.addEventListener("selectionchange", () => {
       if (editorMode === "visual") {
@@ -2194,10 +2144,6 @@
         }
         if (els.dateModalBackdrop.classList.contains("open")) {
           closeDateModal();
-          return;
-        }
-        if (els.morePopover && els.morePopover.classList.contains("open")) {
-          closeMorePopover();
           return;
         }
       }
@@ -2423,7 +2369,7 @@
         await saveSnippets();
         renderList();
         renderFolderSuggestions();
-        renderMoreNestList();
+        renderNestList();
         if (snippets.length > 0) {
           selectSnippet(snippets[0].id, { skipDirtyCheck: true });
         }
