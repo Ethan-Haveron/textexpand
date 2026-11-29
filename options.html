@@ -7,11 +7,6 @@
   <style>
     :root {
       --bg: #ffffff;
-      --rail-bg: #fafafa;
-      --rail-text: #3f3f46;
-      --rail-muted: #71717a;
-      --rail-hover: #f4f4f5;
-      --rail-active: #f4f4f5;
       --surface: #ffffff;
       --surface-subtle: #fafafa;
       --border: #e4e4e7;
@@ -219,225 +214,114 @@
       accent-color: var(--accent);
       cursor: pointer;
     }
+    /* ---- App shell (no nav rail) ---- */
     .app-shell {
-      display: grid;
-      grid-template-columns: 216px minmax(0, 1fr);
       min-height: 100vh;
     }
 
-    @media (max-width: 900px) {
-      .app-shell {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .nav-rail {
-      background: var(--rail-bg);
-      color: var(--rail-text);
+    .view-actions {
       display: flex;
-      flex-direction: column;
-      padding: 18px 14px;
-      border-right: 1px solid var(--border);
+      align-items: center;
+      gap: 8px;
+      padding: 32px 32px 0 0;
+      align-self: start;
       position: sticky;
       top: 0;
-      height: 100vh;
-      overflow-y: auto;
     }
 
-    @media (max-width: 900px) {
-      .nav-rail {
+    .view-actions .btn svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    @media (max-width: 1020px) {
+      .view-actions {
+        order: -1;
         position: static;
-        height: auto;
-        flex-direction: row;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 12px;
-        padding: 12px 16px;
+        justify-content: flex-end;
+        padding: 16px 20px 0;
       }
     }
 
-    .rail-brand {
-      display: flex;
+    .pane-count {
+      display: inline-flex;
       align-items: center;
-      gap: 11px;
-      padding: 4px 6px 18px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
-
-    @media (max-width: 900px) {
-      .rail-brand {
-        padding: 0;
-        border-bottom: 1px solid var(--border);
-        margin-bottom: 0;
-        margin-right: auto;
-      }
-    }
-
-    .logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 6px;
-      background: #18181b;
-      color: #fafafa;
-      display: grid;
-      place-items: center;
-      font-weight: 600;
-      font-size: 13.5px;
-      letter-spacing: -0.02em;
-      flex-shrink: 0;
-    }
-
-    .rail-brand-title {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text);
-      line-height: 1.2;
-    }
-
-    .rail-brand-sub {
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      margin-left: 6px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
       font-size: 11px;
-      color: var(--rail-muted);
-    }
-
-    .rail-nav {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      flex: 1;
-    }
-
-    @media (max-width: 900px) {
-      .rail-nav {
-        flex-direction: row;
-        flex: 0 0 auto;
-      }
-    }
-
-    .nav-tab {
-      appearance: none;
-      border: none;
-      background: transparent;
-      color: var(--rail-text);
-      font: 13.5px/1.3 inherit;
       font-weight: 500;
-      padding: 9px 11px;
-      border-radius: 6px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      text-align: left;
-      transition: background 120ms, color 120ms;
-    }
-
-    .nav-tab:hover {
-      background: var(--rail-hover);
-      color: var(--text);
-    }
-
-    .nav-tab.active {
-      background: var(--rail-active);
-      color: var(--text);
-      font-weight: 600;
-    }
-
-    .nav-tab-icon {
-      width: 18px;
-      text-align: center;
-      font-size: 14px;
-      opacity: 0.9;
-    }
-
-    .nav-tab-badge {
-      margin-left: auto;
-      font-size: 11px;
-      font-weight: 600;
-      background: #e4e4e7;
       color: var(--text-muted);
-      padding: 1px 7px;
-      border-radius: 6px;
+      vertical-align: 2px;
     }
 
-    .nav-tab.active .nav-tab-badge {
-      background: #ffffff;
-      color: var(--text);
-      box-shadow: inset 0 0 0 1px var(--border);
-    }
-
-    .rail-footer {
-      margin-top: 16px;
-      padding-top: 14px;
+    .pane-footer {
+      margin-top: auto;
+      padding: 16px 20px 20px;
       border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
     }
 
-    @media (max-width: 900px) {
-      .rail-footer {
-        margin-top: 0;
-        padding-top: 0;
-        border-top: 1px solid var(--border);
-        flex-direction: row;
-        align-items: center;
-      }
-    }
-
-    .rail-toggle-row {
+    .global-toggle-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 10px;
-      border-radius: 6px;
-      background: #ffffff;
-      border: 1px solid var(--border);
-    }
-
-    .rail-toggle-text {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .rail-io-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
-
-    .rail-io-btn {
-      appearance: none;
-      border: 1px solid var(--border);
-      background: #ffffff;
-      color: var(--text);
-      border-radius: 6px;
-      padding: 6px 8px;
-      font-size: 11.5px;
+      gap: 12px;
+      font-size: 13px;
       font-weight: 500;
-      font-family: inherit;
+      color: var(--text);
+    }
+
+    .back-link {
+      appearance: none;
+      border: 0;
+      background: none;
+      padding: 0;
+      margin: 0 0 12px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
       cursor: pointer;
-      transition: background 120ms, color 120ms;
     }
 
-    .rail-io-btn:hover {
-      background: #f4f4f5;
+    .back-link:hover {
       color: var(--text);
     }
 
-    .rail-tip {
-      font-size: 11px;
-      color: var(--rail-muted);
-      line-height: 1.4;
-      padding: 0 4px;
+    .data-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
-    .rail-tip code {
-      color: var(--text);
-      background: #f4f4f5;
-      padding: 1px 4px;
-      border-radius: 4px;
-      font-size: 10.5px;
+    .app-hint {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 5;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.92);
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    @media (max-width: 1020px) {
+      .app-hint {
+        position: static;
+        transform: none;
+        background: none;
+        white-space: normal;
+        text-align: center;
+        padding: 24px 16px 32px;
+      }
     }
 
     .workspace {
@@ -461,7 +345,7 @@
     /* Shortcuts 2-column split */
     .shortcuts-split {
       display: grid;
-      grid-template-columns: 296px minmax(0, 1fr);
+      grid-template-columns: 300px minmax(0, 1fr) auto;
       flex: 1;
       min-height: 100vh;
     }
@@ -2038,62 +1922,84 @@
     .snippet-preview {
       font-size: 12px;
     }
+    /* ---- Spacing pass (no-rail layout) ---- */
+    .snippets-pane-header {
+      padding: 24px 20px 16px;
+      gap: 14px;
+    }
+
+    .snippet-list {
+      padding: 12px;
+      gap: 4px;
+    }
+
+    .editor-pane {
+      padding: 32px 48px 96px;
+    }
+
+    .editor-header {
+      margin-bottom: 32px;
+    }
+
+    .editor-layout {
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 40px;
+    }
+
+    .editor-main {
+      gap: 24px;
+    }
+
+    .form-row {
+      gap: 20px;
+    }
+
+    .insert-panel {
+      padding: 20px;
+      gap: 24px;
+    }
+
+    .page-container {
+      max-width: 880px;
+      padding: 32px 48px 96px;
+      gap: 24px;
+    }
+
+    .card-header {
+      padding: 16px 24px;
+    }
+
+    .card-body {
+      padding: 20px 24px;
+    }
+
+    @media (max-width: 1180px) {
+      .editor-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 720px) {
+      .editor-pane,
+      .page-container {
+        padding: 20px 16px 48px;
+      }
+
+      .form-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
   </style>
 </head>
 <body>
   <div class="app-shell">
-    <aside class="nav-rail" aria-label="Main navigation">
-      <div class="rail-brand">
-        <div class="logo" aria-hidden="true">QE</div>
-        <div>
-          <div class="rail-brand-title">QuickExpand</div>
-          <div class="rail-brand-sub">Text Expander</div>
-        </div>
-      </div>
-
-      <nav class="rail-nav" role="tablist" aria-label="Workspace sections">
-        <button type="button" class="nav-tab active" data-view="shortcuts" role="tab" aria-selected="true">
-          <span class="nav-tab-icon" aria-hidden="true">⚡</span>
-          <span>Shortcuts</span>
-          <span class="nav-tab-badge" id="snippet-count">0</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="sandbox" role="tab" aria-selected="false">
-          <span class="nav-tab-icon" aria-hidden="true">🧪</span>
-          <span>Sandbox</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="settings" role="tab" aria-selected="false">
-          <span class="nav-tab-icon" aria-hidden="true">⚙️</span>
-          <span>Settings</span>
-        </button>
-      </nav>
-
-      <div class="rail-footer">
-        <div class="rail-toggle-row">
-          <span class="rail-toggle-text" id="global-enabled-text">Enabled</span>
-          <label class="switch-label" title="Enable or pause text expansion globally">
-            <input type="checkbox" id="global-enabled" />
-            <span class="switch-track"></span>
-          </label>
-        </div>
-
-        <div class="rail-io-row">
-          <button type="button" class="rail-io-btn" id="btn-export">Export</button>
-          <button type="button" class="rail-io-btn" id="btn-import">Import</button>
-          <input type="file" id="import-file" accept="application/json" hidden />
-        </div>
-
-        <div class="rail-tip">
-          Press <code>Alt+Shift+E</code> on any site to open the Command Palette.
-        </div>
-      </div>
-    </aside>
     <div class="workspace">
       <section class="view-panel active" id="view-shortcuts" role="tabpanel">
         <div class="shortcuts-split">
           <aside class="snippets-pane" aria-label="Snippet list">
             <div class="snippets-pane-header">
               <div class="snippets-pane-top">
-                <h2>Shortcuts</h2>
+                <h2>Shortcuts<span class="pane-count" id="snippet-count">0</span></h2>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-new">+ New</button>
               </div>
               <input
@@ -2105,6 +2011,16 @@
               />
             </div>
             <ul class="snippet-list" id="snippet-list"></ul>
+
+            <div class="pane-footer">
+              <div class="global-toggle-row">
+                <span id="global-enabled-text">Enabled</span>
+                <label class="switch-label" title="Turn QuickExpand on or off everywhere">
+                  <input type="checkbox" id="global-enabled" />
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
           </aside>
 
           <main class="editor-pane">
@@ -2253,12 +2169,20 @@
               </div>
             </form>
           </main>
+          <div class="view-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-view="sandbox">Sandbox</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-view="settings" aria-label="Settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+              Settings
+            </button>
+          </div>
         </div>
       </section>
       <section class="view-panel" id="view-sandbox" role="tabpanel">
         <div class="page-container">
           <div class="page-header" style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;">
             <div>
+              <button type="button" class="back-link" data-view="shortcuts">← Back to shortcuts</button>
               <h1>Test Sandbox</h1>
               <p>Try your triggers, inline Mad Libs fill-in modal, instant Backspace undo, and split-pane Command Palette.</p>
             </div>
@@ -2299,8 +2223,9 @@
       <section class="view-panel" id="view-settings" role="tabpanel">
         <div class="page-container">
           <div class="page-header">
+            <button type="button" class="back-link" data-view="shortcuts">← Back to shortcuts</button>
             <h1>Settings</h1>
-            <p>Configure default trigger behavior, date &amp; time formatting, and paused websites.</p>
+            <p>Trigger behaviour, date and time formats, paused websites and backups.</p>
           </div>
 
           <div class="card">
@@ -2394,9 +2319,29 @@
               <div class="sites-list" id="disabled-sites-list" aria-live="polite"></div>
             </div>
           </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Backup</h2>
+            </div>
+            <div class="card-body">
+              <p class="help-hint" style="margin:0 0 12px;">
+                Export your shortcuts and settings to a JSON file, or import a backup you saved earlier.
+              </p>
+              <div class="data-actions">
+                <button type="button" class="btn btn-secondary" id="btn-export">Export</button>
+                <button type="button" class="btn btn-secondary" id="btn-import">Import</button>
+                <input type="file" id="import-file" accept="application/json" hidden />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </div>
+
+    <footer class="app-hint">
+      Press <span class="shortcut-kbd">Alt+Shift+E</span> on any site to open the Command Palette
+    </footer>
   </div>
 
   <!-- Input Field Builder / Pill Editor Modal -->

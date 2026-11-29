@@ -69,7 +69,7 @@
   const collapsedFolders = new Set();
 
   const els = {
-    navTabs: Array.from(document.querySelectorAll(".nav-tab")),
+    navTabs: Array.from(document.querySelectorAll("[data-view]")),
     viewPanels: {
       shortcuts: document.getElementById("view-shortcuts"),
       sandbox: document.getElementById("view-sandbox"),
@@ -220,10 +220,9 @@
       if (panel) panel.classList.toggle("active", key === viewName);
     });
     els.navTabs.forEach((tab) => {
-      const isActive = tab.dataset.view === viewName;
-      tab.classList.toggle("active", isActive);
-      tab.setAttribute("aria-selected", String(isActive));
+      tab.setAttribute("aria-pressed", String(tab.dataset.view === viewName));
     });
+    window.scrollTo(0, 0);
   }
 
   function bindNavigation() {
