@@ -32,13 +32,14 @@
 
   function init() {
     loadData();
+    // Shortcuts live in local storage (the background worker mirrors them to
+    // sync); settings stay in sync.
     chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName !== "sync") return;
-      if (changes.snippets) {
+      if (areaName === "local" && changes.snippets) {
         allSnippets = normalizeAllSnippets(changes.snippets.newValue);
         snippets = allSnippets.filter((s) => s.enabled);
       }
-      if (changes.settings) {
+      if (areaName === "sync" && changes.settings) {
         settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
       }
     });
@@ -60,10 +61,13 @@
   }
 
   function loadData() {
-    chrome.storage.sync.get(["snippets", "settings"], (result) => {
+    chrome.storage.local.get(["snippets"], (result) => {
       if (chrome.runtime.lastError) return;
       allSnippets = normalizeAllSnippets(result.snippets);
       snippets = allSnippets.filter((s) => s.enabled);
+    });
+    chrome.storage.sync.get(["settings"], (result) => {
+      if (chrome.runtime.lastError) return;
       settings = { ...DEFAULT_SETTINGS, ...(result.settings || {}) };
     });
   }

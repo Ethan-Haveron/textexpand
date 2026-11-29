@@ -8,6 +8,7 @@ Place these 5 extension files in a single folder (for example, `quickexpand/`):
 
 - `manifest.json` — Manifest V3 configuration (toolbar click opens Options; `Alt+Shift+E` opens the Command Palette)
 - `background.js` — Seeds starter snippets on install, opens the Options workspace when clicking the toolbar icon, routes the Command Palette shortcut, and keeps the toolbar `OFF` badge in sync
+  - Also owns **sync**: shortcuts are stored in `chrome.storage.local` (read by every page) and mirrored to `chrome.storage.sync` as one item per shortcut (`s:<id>`, deflate-compressed when large), so they sync between Chrome browsers on the same Google account. Shortcuts too large to sync, or added once sync storage is full, stay on that device and are flagged in Settings → Sync & backup.
 - `content.js` — Listens for triggers across web pages and iframes, enforces per-site pause rules, resolves variables/nested snippets, renders the inline fill-in-the-blank prompt modal & split-pane Command Palette in isolated Shadow DOM, and handles Instant Undo
 - `options.html` & `options.js` — Full snippet workspace with visual WYSIWYG editor, inline variable pills, bottom-docked formatting toolbar, folder sidebar, settings & site blocklist, JSON import/export, and an interactive Test Sandbox
 

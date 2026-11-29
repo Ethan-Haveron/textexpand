@@ -197,30 +197,44 @@
     return "snip-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
   }
 
-  function loadStorage() {
-    return new Promise((resolve) => {
-      if (hasChromeStorage) {
-        chrome.storage.sync.get(["snippets", "settings"], (result) => {
-          snippets = Array.isArray(result.snippets) ? result.snippets : [...FALLBACK_SNIPPETS];
-          settings = { ...DEFAULT_SETTINGS, ...(result.settings || {}) };
-          resolve();
-        });
-      } else {
-        snippets = [...FALLBACK_SNIPPETS];
-        settings = { ...DEFAULT_SETTINGS };
-        resolve();
-      }
-    });
+  // Ask the background worker to finish any storage migration and catch up
+  // with sync first, so this page never reads a half-moved state. Times out
+  // so a sleeping or broken worker can't block the page.
+  function ensureStorageReady() {
+    if (!hasChromeStorage || !chrome.runtime || !chrome.runtime.sendMessage) {
+      return Promise.resolve();
+    }
+    return Promise.race([
+      chrome.runtime.sendMessage({ type: "ENSURE_STORAGE" }).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 3000))
+    ]);
   }
 
-  // chrome.storage.sync rejects writes over its size limits. Tell the user
+  async function loadStorage() {
+    if (!hasChromeStorage) {
+      snippets = [...FALLBACK_SNIPPETS];
+      settings = { ...DEFAULT_SETTINGS };
+      return;
+    }
+    await ensureStorageReady();
+    // Shortcuts: local (mirrored to sync by the background worker).
+    // Settings: sync.
+    const [local, synced] = await Promise.all([
+      chrome.storage.local.get(["snippets"]),
+      chrome.storage.sync.get(["settings"])
+    ]);
+    snippets = Array.isArray(local.snippets) ? local.snippets : [...FALLBACK_SNIPPETS];
+    settings = { ...DEFAULT_SETTINGS, ...(synced.settings || {}) };
+  }
+
+  // Storage can reject writes (e.g. the 10 MB local limit). Tell the user
   // instead of failing silently, and re-throw so callers stop (the editor
   // keeps the unsaved edits and stays marked as changed).
   function reportSaveError(err) {
     const msg = String((err && err.message) || err || "");
     showToast(
       /quota/i.test(msg)
-        ? "Couldn't save: storage is full. Shorten or delete some shortcuts, or export a backup."
+        ? "Couldn't save: storage is full. Delete some shortcuts, or export a backup."
         : "Couldn't save your changes. Please try again."
     );
     throw err;
@@ -228,7 +242,7 @@
 
   function saveSnippets() {
     if (hasChromeStorage) {
-      return chrome.storage.sync.set({ snippets }).catch(reportSaveError);
+      return chrome.storage.local.set({ snippets }).catch(reportSaveError);
     }
     return Promise.resolve();
   }
@@ -238,6 +252,73 @@
       return chrome.storage.sync.set({ settings }).catch(reportSaveError);
     }
     return Promise.resolve();
+  }
+
+  // ---- Shortcuts changed outside this page (another browser via sync, or
+  // another Options tab). Our own saves come back here too and are ignored.
+  function sameList(a, b) {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b);
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function applyExternalSnippets(next) {
+    if (!Array.isArray(next) || sameList(next, snippets)) return;
+    snippets = next;
+    renderList();
+    renderNestList();
+    // Never overwrite edits in progress. Otherwise refresh the open shortcut.
+    if (isEditorDirty()) return;
+    if (activeSnippetId && snippets.some((s) => s.id === activeSnippetId)) {
+      selectSnippet(activeSnippetId, { skipDirtyCheck: true });
+    } else if (activeSnippetId) {
+      if (snippets.length > 0) selectSnippet(snippets[0].id, { skipDirtyCheck: true });
+      else startNewSnippet({ skipDirtyCheck: true });
+    }
+  }
+
+  // ---- Sync status meter (Settings > Sync & backup)
+  const SYNC_QUOTA_BYTES = (hasChromeStorage && chrome.storage.sync.QUOTA_BYTES) || 102400;
+  let syncStatusTimer = null;
+
+  function scheduleSyncStatus() {
+    clearTimeout(syncStatusTimer);
+    syncStatusTimer = setTimeout(renderSyncStatus, 250);
+  }
+
+  async function renderSyncStatus() {
+    const bar = document.getElementById("sync-meter-bar");
+    const label = document.getElementById("sync-meter-label");
+    const warn = document.getElementById("sync-warning");
+    if (!bar || !label || !warn || !hasChromeStorage) return;
+    try {
+      const [used, local] = await Promise.all([
+        chrome.storage.sync.getBytesInUse(null),
+        chrome.storage.local.get(["syncLocalOnly"])
+      ]);
+      const pct = Math.min(100, Math.round((used / SYNC_QUOTA_BYTES) * 100));
+      bar.style.width = pct + "%";
+      bar.classList.toggle("is-high", pct >= 85);
+      label.textContent =
+        (used / 1024).toFixed(1) + " KB of " + Math.round(SYNC_QUOTA_BYTES / 1024) + " KB used";
+
+      const ids = new Set(local.syncLocalOnly || []);
+      const count = snippets.filter((s) => ids.has(s.id)).length;
+      warn.hidden = count === 0;
+      if (count > 0) {
+        warn.textContent =
+          (count === 1 ? "1 shortcut is" : count + " shortcuts are") +
+          " saved on this device only, because " +
+          (count === 1 ? "it's" : "they're") +
+          " too large to sync or sync storage is full. Export a backup to move " +
+          (count === 1 ? "it" : "them") +
+          " to another browser.";
+      }
+    } catch (_err) {
+      label.textContent = "Sync status unavailable";
+    }
   }
 
   function switchView(viewName) {
@@ -268,12 +349,21 @@
 
     if (hasChromeStorage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName !== "sync") return;
-        if (changes.settings) {
-          settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
-          syncSettingsUI();
+        if (areaName === "local" && changes.snippets) {
+          applyExternalSnippets(changes.snippets.newValue);
+        }
+        if (areaName === "local" && changes.syncLocalOnly) {
+          scheduleSyncStatus();
+        }
+        if (areaName === "sync") {
+          scheduleSyncStatus();
+          if (changes.settings) {
+            settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
+            syncSettingsUI();
+          }
         }
       });
+      renderSyncStatus();
     }
 
     syncPaletteShortcutLabels();
