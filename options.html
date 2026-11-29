@@ -278,6 +278,59 @@
       color: var(--text);
     }
 
+    .sync-meter {
+      display: grid;
+      gap: 8px;
+    }
+
+    .sync-meter-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .sync-meter-title {
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .sync-meter-label {
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sync-meter-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #f4f4f5;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .sync-meter-bar {
+      height: 100%;
+      width: 0;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    .sync-meter-bar.is-high {
+      background: #b45309;
+    }
+
+    .sync-warning {
+      margin: 4px 0 0;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #92400e;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 6px;
+    }
+
     .data-actions {
       display: flex;
       flex-wrap: wrap;
@@ -1822,7 +1875,7 @@
           <div class="page-header">
             <button type="button" class="back-link" data-view="shortcuts">← Back to shortcuts</button>
             <h1>Settings</h1>
-            <p>Trigger behaviour, date and time formats, paused websites and backups.</p>
+            <p>Trigger behaviour, date and time formats, paused websites, sync and backups.</p>
           </div>
 
           <div class="card">
@@ -1919,10 +1972,21 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>Backup</h2>
+              <h2>Sync &amp; backup</h2>
             </div>
             <div class="card-body">
               <p class="help-hint" style="margin:0 0 12px;">
+                Shortcuts sync automatically between Chrome browsers signed in to the same Google account.
+              </p>
+              <div class="sync-meter" aria-live="polite">
+                <div class="sync-meter-row">
+                  <span class="sync-meter-title">Sync storage</span>
+                  <span class="sync-meter-label" id="sync-meter-label">Checking…</span>
+                </div>
+                <div class="sync-meter-track"><div class="sync-meter-bar" id="sync-meter-bar"></div></div>
+                <p class="sync-warning" id="sync-warning" hidden></p>
+              </div>
+              <p class="help-hint" style="margin:20px 0 12px;">
                 Export your shortcuts and settings to a JSON file, or import a backup you saved earlier.
               </p>
               <div class="data-actions">
