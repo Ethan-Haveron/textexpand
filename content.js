@@ -1,0 +1,2934 @@
+(() => {
+  if (window.__quickExpandInitialized) return;
+  window.__quickExpandInitialized = true;
+
+  const DEFAULT_SETTINGS = {
+    enabled: true,
+    triggerMode: "immediate",
+    caseSensitive: false,
+    undoOnBackspace: true,
+    disabledSites: [],
+    dateFormat: "YYYY-MM-DD",
+    timeFormat: "12h"
+  };
+
+  const SUPPORTED_INPUT_TYPES = new Set([
+    "",
+    "text",
+    "search",
+    "email",
+    "url",
+    "tel"
+  ]);
+
+  let snippets = [];
+  let allSnippets = [];
+  let settings = { ...DEFAULT_SETTINGS };
+  let isExpanding = false;
+  let modalOpen = false;
+  let paletteOpen = false;
+  let lastExpansion = null;
+  const UNDO_WINDOW_MS = 10000;
+
+  function init() {
+    loadData();
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== "sync") return;
+      if (changes.snippets) {
+        allSnippets = normalizeAllSnippets(changes.snippets.newValue);
+        snippets = allSnippets.filter((s) => s.enabled);
+      }
+      if (changes.settings) {
+        settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
+      }
+    });
+    if (chrome.runtime && chrome.runtime.onMessage) {
+      chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+        if (!message) return;
+        if (message.type === "OPEN_COMMAND_PALETTE") {
+          const delay = message.fromPopup ? 80 : 0;
+          setTimeout(() => handleCommandPaletteRequest(), delay);
+          sendResponse({ ok: true });
+        } else if (message.type === "TRIGGER_SNIPPET_BY_ID" && message.snippetId) {
+          const delay = message.fromPopup ? 80 : 0;
+          setTimeout(() => handleTriggerSnippetById(message.snippetId), delay);
+          sendResponse({ ok: true });
+        }
+      });
+    }
+    attachListeners();
+  }
+
+  function loadData() {
+    chrome.storage.sync.get(["snippets", "settings"], (result) => {
+      if (chrome.runtime.lastError) return;
+      allSnippets = normalizeAllSnippets(result.snippets);
+      snippets = allSnippets.filter((s) => s.enabled);
+      settings = { ...DEFAULT_SETTINGS, ...(result.settings || {}) };
+    });
+  }
+
+  function normalizeAllSnippets(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((s) => s && typeof s.trigger === "string" && s.trigger.trim().length > 0)
+      .map((s) => ({
+        id: s.id || "",
+        label: s.label || s.trigger,
+        description: typeof s.description === "string" ? s.description.trim() : "",
+        folder: typeof s.folder === "string" ? s.folder.trim() : "",
+        trigger: s.trigger,
+        body: typeof s.body === "string" ? s.body : "",
+        enabled: s.enabled !== false
+      }))
+      .sort((a, b) => b.trigger.length - a.trigger.length);
+  }
+
+  function normalizeHostPattern(raw) {
+    if (typeof raw !== "string") return "";
+    let s = raw.trim().toLowerCase();
+    if (!s) return "";
+    s = s.replace(/^[a-z]+:\/\//, "");
+    s = s.split(/[/?#]/)[0];
+    s = s.split(":")[0];
+    s = s.replace(/^\*\./, "").replace(/^\./, "");
+    return s;
+  }
+
+  function getCurrentPageHostname() {
+    try {
+      if (window.top && window.top.location && window.top.location.hostname) {
+        return window.top.location.hostname.toLowerCase();
+      }
+    } catch (_err) {
+      // Cross-origin iframe; fall back to referrer or own hostname
+    }
+    if (window !== window.top && document.referrer) {
+      try {
+        const refHost = new URL(document.referrer).hostname.toLowerCase();
+        if (refHost) return refHost;
+      } catch (_err) {
+        // Ignore invalid referrer
+      }
+    }
+    return (window.location && window.location.hostname ? window.location.hostname : "").toLowerCase();
+  }
+
+  function isCurrentSiteDisabled() {
+    const list = Array.isArray(settings.disabledSites) ? settings.disabledSites : [];
+    if (list.length === 0) return false;
+    const host = getCurrentPageHostname();
+    if (!host) return false;
+    const hostNoWww = host.replace(/^www\./, "");
+    return list.some((entry) => {
+      const pattern = normalizeHostPattern(entry);
+      if (!pattern) return false;
+      const patternNoWww = pattern.replace(/^www\./, "");
+      return (
+        host === pattern ||
+        host.endsWith("." + pattern) ||
+        hostNoWww === patternNoWww ||
+        hostNoWww.endsWith("." + patternNoWww)
+      );
+    });
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function formatDate(date, format) {
+    const y = date.getFullYear();
+    const m = pad2(date.getMonth() + 1);
+    const d = pad2(date.getDate());
+    switch (format) {
+      case "MM/DD/YYYY":
+        return `${m}/${d}/${y}`;
+      case "DD/MM/YYYY":
+        return `${d}/${m}/${y}`;
+      case "LONG":
+        return date.toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "long",
+          day: "numeric"
+        });
+      case "YYYY-MM-DD":
+      default:
+        return `${y}-${m}-${d}`;
+    }
+  }
+
+  function formatTime(date, format) {
+    const hours24 = date.getHours();
+    const minutes = pad2(date.getMinutes());
+    if (format === "24h") {
+      return `${pad2(hours24)}:${minutes}`;
+    }
+    const period = hours24 >= 12 ? "PM" : "AM";
+    const hours12 = hours24 % 12 || 12;
+    return `${hours12}:${minutes} ${period}`;
+  }
+
+  function applyDateOffset(baseDate, sign, amount, unit) {
+    const d = new Date(baseDate.getTime());
+    const delta = (sign === "-" ? -1 : 1) * Number(amount);
+    if (unit === "d") d.setDate(d.getDate() + delta);
+    else if (unit === "w") d.setDate(d.getDate() + delta * 7);
+    else if (unit === "m") d.setMonth(d.getMonth() + delta);
+    else if (unit === "y") d.setFullYear(d.getFullYear() + delta);
+    return d;
+  }
+
+  const CLIPBOARD_TOKEN_REGEX = /\{\{\s*clipboard\s*\}\}/i;
+
+  async function readClipboardText() {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+        return await navigator.clipboard.readText();
+      }
+    } catch (_err) {
+      // Clipboard read unavailable or denied on this page
+    }
+    return "";
+  }
+
+  function resolveDynamicVariables(template, now = new Date(), clipboardText = "") {
+    return template.replace(/\{\{\s*([a-zA-Z0-9_+-]+)\s*\}\}/g, (match, rawToken) => {
+      const token = rawToken.toLowerCase();
+
+      if (token === "cursor") return match;
+
+      const dateOffsetMatch = token.match(/^date([+-])(\d+)([dwmy])$/);
+      if (dateOffsetMatch) {
+        const shifted = applyDateOffset(now, dateOffsetMatch[1], dateOffsetMatch[2], dateOffsetMatch[3]);
+        return formatDate(shifted, settings.dateFormat);
+      }
+
+      switch (token) {
+        case "date":
+          return formatDate(now, settings.dateFormat);
+        case "iso_date":
+          return formatDate(now, "YYYY-MM-DD");
+        case "time":
+          return formatTime(now, settings.timeFormat);
+        case "time_24":
+          return formatTime(now, "24h");
+        case "time_12":
+          return formatTime(now, "12h");
+        case "datetime":
+          return `${formatDate(now, settings.dateFormat)} ${formatTime(now, settings.timeFormat)}`;
+        case "day":
+          return now.toLocaleDateString(undefined, { weekday: "long" });
+        case "month":
+          return now.toLocaleDateString(undefined, { month: "long" });
+        case "year":
+          return String(now.getFullYear());
+        case "timestamp":
+          return String(Math.floor(now.getTime() / 1000));
+        case "clipboard":
+          return clipboardText;
+        case "url":
+          return window.location.href;
+        case "title":
+          return document.title;
+        default:
+          return match;
+      }
+    });
+  }
+
+  const SNIPPET_REF_REGEX = /\{\{\s*snippet\s*:\s*([^}]+?)\s*\}\}/gi;
+  const MAX_NEST_DEPTH = 10;
+
+  function normalizeTriggerKey(trigger) {
+    const trimmed = (trigger || "").trim();
+    return settings.caseSensitive ? trimmed : trimmed.toLowerCase();
+  }
+
+  function findSnippetByTrigger(triggerRef) {
+    const key = normalizeTriggerKey(triggerRef);
+    if (!key) return null;
+    return allSnippets.find((s) => normalizeTriggerKey(s.trigger) === key) || null;
+  }
+
+  function resolveNestedSnippets(template, rootTrigger = null) {
+    function walk(text, visited, depth) {
+      if (!text || depth >= MAX_NEST_DEPTH) return text || "";
+      return text.replace(SNIPPET_REF_REGEX, (match, rawRef) => {
+        const ref = rawRef.trim();
+        const refKey = normalizeTriggerKey(ref);
+        if (!refKey) return match;
+        if (visited.has(refKey)) return "";
+        const target = findSnippetByTrigger(ref);
+        if (!target) return match;
+        const nextVisited = new Set(visited);
+        nextVisited.add(refKey);
+        return walk(target.body, nextVisited, depth + 1);
+      });
+    }
+
+    const initialVisited = new Set();
+    if (rootTrigger) {
+      initialVisited.add(normalizeTriggerKey(rootTrigger));
+    }
+    return walk(template, initialVisited, 0);
+  }
+
+  const INTERACTIVE_REGEX =
+    /\{\{\s*(?:(choice|select)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(toggle)(\*)?\s*:\s*([^|}]+?)\s*\|\s*((?:[^{}]|\{\{[^{}]*\}\})+?)|(=)?(name|fill|ask|prompt|note|textarea)(?:\s*:\s*([^|}]+?))?(?:\s*\|\s*([^}]*?))?|(link)(?:\s*:\s*([^|}]+?))?)\s*\}\}/gi;
+  const LINK_TOKEN_REGEX =
+    /\{\{\s*(?:(link)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(__qe_link__):([^|}]*)\|([^}]*))\s*\}\}|\[([^\]\n]+)\]\(([^)\s]+)\)/gi;
+  const BOLD_REGEX = /\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*/;
+  const ITALIC_REGEX = /(^|[^*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?!\*)/;
+  const UNDERLINE_REGEX = /(^|[^a-zA-Z0-9_])__([^\s_](?:[^_]*?[^\s_])?)__(?![a-zA-Z0-9_])/;
+  const BULLET_LINE_REGEX = /^[ \t]*(?:[-•])[ \t]+(.+)$/;
+  const NUMBERED_LINE_REGEX = /^[ \t]*\d+\.[ \t]+(.+)$/;
+
+  function normalizeLinkUrl(rawUrl) {
+    const trimmed = (rawUrl || "").trim();
+    if (!trimmed) return null;
+    if (/^(javascript|data|vbscript):/i.test(trimmed)) return null;
+    if (/^(https?:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+    return "https://" + trimmed;
+  }
+
+  function decodeLinkMatch(match, isEncodedIdx, textIdx, urlIdx) {
+    if (match[isEncodedIdx]) {
+      try {
+        return {
+          label: decodeURIComponent(match[textIdx] || "").trim(),
+          rawUrl: decodeURIComponent(match[urlIdx] || "").trim()
+        };
+      } catch (_err) {
+        return { label: (match[textIdx] || "").trim(), rawUrl: (match[urlIdx] || "").trim() };
+      }
+    }
+    return { label: (match[textIdx] || "").trim(), rawUrl: (match[urlIdx] || "").trim() };
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function hasLinks(str) {
+    LINK_TOKEN_REGEX.lastIndex = 0;
+    return LINK_TOKEN_REGEX.test(str);
+  }
+
+  function hasRichFormatting(str) {
+    if (!str) return false;
+    if (hasLinks(str)) return true;
+    if (BOLD_REGEX.test(str) || ITALIC_REGEX.test(str) || UNDERLINE_REGEX.test(str)) return true;
+    return str.split("\n").some((line) => BULLET_LINE_REGEX.test(line) || NUMBERED_LINE_REGEX.test(line));
+  }
+
+  function formatInlineMarkdown(rawText) {
+    let html = escapeHtml(rawText);
+    html = html.replace(/\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(/(^|[^*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?!\*)/g, "$1<em>$2</em>");
+    html = html.replace(/(^|[^a-zA-Z0-9_])__([^\s_](?:[^_]*?[^\s_])?)__(?![a-zA-Z0-9_])/g, "$1<u>$2</u>");
+    return html;
+  }
+
+  function renderInlineRichHtml(line, cursorMarkerId) {
+    const parts = [];
+    const tokenRegex =
+      /\{\{\s*(?:(link)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(__qe_link__):([^|}]*)\|([^}]*))\s*\}\}|\[([^\]\n]+)\]\(([^)\s]+)\)|\{\{\s*cursor\s*\}\}/gi;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = tokenRegex.exec(line)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push(formatInlineMarkdown(line.slice(lastIndex, match.index)));
+      }
+      if (match[1] !== undefined || match[4] !== undefined) {
+        const decoded = match[4]
+          ? decodeLinkMatch(match, 4, 5, 6)
+          : decodeLinkMatch(match, 4, 2, 3);
+        const url = normalizeLinkUrl(decoded.rawUrl);
+        const displayLabel = decoded.label || decoded.rawUrl || url || "";
+        if (url) {
+          parts.push(
+            `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${formatInlineMarkdown(displayLabel)}</a>`
+          );
+        } else if (displayLabel) {
+          parts.push(formatInlineMarkdown(displayLabel));
+        }
+      } else if (match[7] !== undefined) {
+        const rawLabel = (match[7] || "").trim();
+        const rawUrl = (match[8] || "").trim();
+        const url = normalizeLinkUrl(rawUrl);
+        const displayLabel = rawLabel || rawUrl || url || "";
+        if (url) {
+          parts.push(
+            `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${formatInlineMarkdown(displayLabel)}</a>`
+          );
+        } else if (displayLabel) {
+          parts.push(formatInlineMarkdown(displayLabel));
+        }
+      } else if (cursorMarkerId) {
+        parts.push(`<span id="${cursorMarkerId}">\u200b</span>`);
+      }
+      lastIndex = tokenRegex.lastIndex;
+    }
+
+    if (lastIndex < line.length) {
+      parts.push(formatInlineMarkdown(line.slice(lastIndex)));
+    }
+
+    return parts.join("");
+  }
+
+  function renderPlainWithLinks(str) {
+    LINK_TOKEN_REGEX.lastIndex = 0;
+    let out = str.replace(LINK_TOKEN_REGEX, (...args) => {
+      if (args[7] !== undefined) {
+        const label = (args[7] || "").trim();
+        const urlRaw = (args[8] || "").trim();
+        const url = normalizeLinkUrl(urlRaw);
+        if (!url) return label;
+        if (!label || label === url || label === urlRaw) return url;
+        return `${label} (${url})`;
+      }
+      const isEncoded = Boolean(args[4]);
+      const rawText = isEncoded ? args[5] : args[2];
+      const rawUrl = isEncoded ? args[6] : args[3];
+      let label = (rawText || "").trim();
+      let urlRaw = (rawUrl || "").trim();
+      if (isEncoded) {
+        try {
+          label = decodeURIComponent(label).trim();
+          urlRaw = decodeURIComponent(urlRaw).trim();
+        } catch (_err) {
+          // keep raw values if decoding fails
+        }
+      }
+      const url = normalizeLinkUrl(urlRaw);
+      if (!url) return label;
+      if (!label || label === url || label === urlRaw) return url;
+      return `${label} (${url})`;
+    });
+    out = out.replace(/\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*/g, "$1");
+    out = out.replace(/(^|[^*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?!\*)/g, "$1$2");
+    out = out.replace(/(^|[^a-zA-Z0-9_])__([^\s_](?:[^_]*?[^\s_])?)__(?![a-zA-Z0-9_])/g, "$1$2");
+    return out;
+  }
+
+  function renderRichHtmlWithLinks(str, cursorMarkerId) {
+    const lines = str.split("\n");
+    const blocks = [];
+    let listItems = null;
+    let listTag = null;
+
+    function flushList() {
+      if (listItems && listTag) {
+        blocks.push({ type: "list", html: `<${listTag}>${listItems.join("")}</${listTag}>` });
+        listItems = null;
+        listTag = null;
+      }
+    }
+
+    lines.forEach((line) => {
+      const bulletMatch = line.match(BULLET_LINE_REGEX);
+      const numberedMatch = !bulletMatch ? line.match(NUMBERED_LINE_REGEX) : null;
+      if (bulletMatch) {
+        if (listTag !== "ul") {
+          flushList();
+          listTag = "ul";
+          listItems = [];
+        }
+        listItems.push(`<li>${renderInlineRichHtml(bulletMatch[1], cursorMarkerId)}</li>`);
+      } else if (numberedMatch) {
+        if (listTag !== "ol") {
+          flushList();
+          listTag = "ol";
+          listItems = [];
+        }
+        listItems.push(`<li>${renderInlineRichHtml(numberedMatch[1], cursorMarkerId)}</li>`);
+      } else {
+        flushList();
+        blocks.push({ type: "text", html: renderInlineRichHtml(line, cursorMarkerId) });
+      }
+    });
+
+    flushList();
+
+    let out = "";
+    for (let i = 0; i < blocks.length; i++) {
+      if (i > 0 && blocks[i - 1].type === "text" && blocks[i].type === "text") {
+        out += "<br>";
+      }
+      out += blocks[i].html;
+    }
+    return out;
+  }
+
+  function parseInteractiveOccurrences(template) {
+    const occurrences = [];
+    let indepCount = 0;
+    let toggleCount = 0;
+    let linkCount = 0;
+    let choiceCount = 0;
+    let match;
+    INTERACTIVE_REGEX.lastIndex = 0;
+
+    while ((match = INTERACTIVE_REGEX.exec(template)) !== null) {
+      const start = match.index;
+      const end = INTERACTIVE_REGEX.lastIndex;
+
+      if (match[1]) {
+        const label = match[2].trim();
+        const options = match[3]
+          .split("|")
+          .map((opt) => opt.trim())
+          .filter(Boolean);
+        if (options.length === 0) continue;
+        occurrences.push({
+          index: occurrences.length,
+          start,
+          end,
+          key: `__choice_${choiceCount++}`,
+          kind: "choice",
+          label,
+          options,
+          defaultValue: options[0],
+          synced: false
+        });
+        continue;
+      }
+
+      if (match[4]) {
+        const defaultChecked = Boolean(match[5]);
+        const label = match[6].trim();
+        const blockText = match[7];
+        occurrences.push({
+          index: occurrences.length,
+          start,
+          end,
+          key: `__toggle_${toggleCount++}`,
+          kind: "toggle",
+          label,
+          blockText,
+          defaultChecked,
+          synced: false
+        });
+        continue;
+      }
+
+      if (match[12]) {
+        const customLabel = match[13] ? match[13].trim() : "";
+        occurrences.push({
+          index: occurrences.length,
+          start,
+          end,
+          key: `__link_${linkCount++}`,
+          kind: "link",
+          label: customLabel || "Hyperlink",
+          defaultValue: { text: "", url: "" },
+          synced: false
+        });
+        continue;
+      }
+
+      const isSynced = Boolean(match[8]);
+      const rawKind = match[9].toLowerCase();
+      const kind = rawKind === "note" || rawKind === "textarea" ? "textarea" : "prompt";
+      const customLabel = match[10] ? match[10].trim() : "";
+      const defaultValue = match[11] !== undefined ? match[11].trim() : "";
+      const fallbackLabel =
+        rawKind === "name" ? "Name" : kind === "textarea" ? "Multi-line Box" : "Field";
+      const label = customLabel || fallbackLabel;
+      const key = isSynced
+        ? `__sync:${label.toLowerCase()}`
+        : `__indep_${indepCount++}`;
+
+      occurrences.push({
+        index: occurrences.length,
+        start,
+        end,
+        key,
+        kind,
+        label,
+        defaultValue,
+        synced: isSynced
+      });
+    }
+
+    return occurrences;
+  }
+
+  function extractPromptFields(template) {
+    return parseInteractiveOccurrences(template);
+  }
+
+  function applyPromptValues(template, valuesMap) {
+    const occurrences = parseInteractiveOccurrences(template);
+    if (occurrences.length === 0) return template;
+
+    let out = "";
+    let cursor = 0;
+    occurrences.forEach((occ) => {
+      out += template.slice(cursor, occ.start);
+      cursor = occ.end;
+
+      if (occ.kind === "choice") {
+        const val =
+          valuesMap && Object.prototype.hasOwnProperty.call(valuesMap, occ.key)
+            ? valuesMap[occ.key]
+            : occ.defaultValue;
+        out += val || "";
+        return;
+      }
+
+      if (occ.kind === "toggle") {
+        const isChecked =
+          valuesMap && Object.prototype.hasOwnProperty.call(valuesMap, occ.key)
+            ? Boolean(valuesMap[occ.key])
+            : Boolean(occ.defaultChecked);
+        out += isChecked ? occ.blockText : "{{__qe_empty_toggle__}}";
+        return;
+      }
+
+      if (occ.kind === "link") {
+        const val = valuesMap && valuesMap[occ.key];
+        const text = val && typeof val.text === "string" ? val.text.trim() : "";
+        const rawUrl = val && typeof val.url === "string" ? val.url.trim() : "";
+        const url = normalizeLinkUrl(rawUrl);
+        if (url) {
+          const display = text || rawUrl;
+          out += `{{__qe_link__:${encodeURIComponent(display)}|${encodeURIComponent(url)}}}`;
+        } else {
+          out += text;
+        }
+        return;
+      }
+
+      const entered =
+        valuesMap && Object.prototype.hasOwnProperty.call(valuesMap, occ.key)
+          ? valuesMap[occ.key]
+          : "";
+      out += entered !== "" ? entered : occ.defaultValue;
+    });
+
+    out += template.slice(cursor);
+
+    return out
+      .replace(/^[ \t]*\{\{__qe_empty_toggle__\}\}[ \t]*\n/g, "")
+      .replace(/\n[ \t]*\{\{__qe_empty_toggle__\}\}[ \t]*(?=\n|$)/g, "")
+      .replace(/\{\{__qe_empty_toggle__\}\}/g, "");
+  }
+
+  function finalizeExpansion(template, valuesMap, now = new Date(), clipboardText = "") {
+    const withPrompts = applyPromptValues(template, valuesMap || {});
+    const withDynamic = resolveDynamicVariables(withPrompts, now, clipboardText);
+    const containsRich = hasRichFormatting(withDynamic);
+
+    const plainWithCursor = renderPlainWithLinks(withDynamic);
+    const cursorToken = /\{\{\s*cursor\s*\}\}/i;
+    const match = plainWithCursor.match(cursorToken);
+
+    const cursorOffset = match ? match.index : null;
+    const text = match ? plainWithCursor.replace(cursorToken, "") : plainWithCursor;
+
+    return {
+      text,
+      rawWithLinks: withDynamic,
+      containsLinks: containsRich,
+      cursorOffset
+    };
+  }
+
+  const BOUNDARY_BEFORE_REGEX = /[\s([{"'`><\n\r\t]/;
+  const DELIMITER_CHAR_REGEX = /^[\s.,;:!?)]$/;
+
+  function isSupportedInput(el) {
+    if (!el || el.disabled || el.readOnly) return false;
+    if (el.tagName === "TEXTAREA") return true;
+    if (el.tagName === "INPUT") {
+      const type = (el.getAttribute("type") || "text").toLowerCase();
+      return SUPPORTED_INPUT_TYPES.has(type);
+    }
+    return false;
+  }
+
+  function getEditableTarget(eventTarget) {
+    let el = eventTarget;
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) {
+      el = document.activeElement;
+    }
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) {
+      el = el.shadowRoot.activeElement;
+    }
+    if (!el) return null;
+    if (isSupportedInput(el)) return { kind: "input", element: el };
+    if (el.isContentEditable) return { kind: "contenteditable", element: el };
+    const ceAncestor = el.closest && el.closest("[contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']");
+    if (ceAncestor && ceAncestor.isContentEditable) {
+      return { kind: "contenteditable", element: ceAncestor };
+    }
+    return null;
+  }
+
+  function findMatchingSnippet(textBeforeCursor) {
+    if (!textBeforeCursor || snippets.length === 0) return null;
+
+    let trailingDelimiter = "";
+    let candidateText = textBeforeCursor;
+
+    if (settings.triggerMode === "delimiter") {
+      const lastChar = textBeforeCursor.slice(-1);
+      if (!DELIMITER_CHAR_REGEX.test(lastChar)) return null;
+      trailingDelimiter = lastChar;
+      candidateText = textBeforeCursor.slice(0, -1);
+    }
+
+    const compareCandidate = settings.caseSensitive
+      ? candidateText
+      : candidateText.toLowerCase();
+
+    for (const snippet of snippets) {
+      const compareTrigger = settings.caseSensitive
+        ? snippet.trigger
+        : snippet.trigger.toLowerCase();
+
+      if (!compareCandidate.endsWith(compareTrigger)) continue;
+
+      const triggerStart = candidateText.length - snippet.trigger.length;
+      if (triggerStart > 0) {
+        const charBefore = candidateText[triggerStart - 1];
+        if (!BOUNDARY_BEFORE_REGEX.test(charBefore)) {
+          continue;
+        }
+      }
+
+      return {
+        snippet,
+        triggerStart,
+        replaceEnd: textBeforeCursor.length,
+        trailingDelimiter
+      };
+    }
+
+    return null;
+  }
+
+  function captureInputMatch(el) {
+    if (typeof el.selectionStart !== "number" || typeof el.selectionEnd !== "number") {
+      return null;
+    }
+    if (el.selectionStart !== el.selectionEnd) return null;
+
+    const cursorPos = el.selectionStart;
+    const textBefore = el.value.slice(0, cursorPos);
+    const match = findMatchingSnippet(textBefore);
+    if (!match) return null;
+
+    return {
+      kind: "input",
+      element: el,
+      snippet: match.snippet,
+      start: match.triggerStart,
+      end: match.replaceEnd,
+      originalTrigger: el.value.slice(match.triggerStart, match.replaceEnd),
+      trailingDelimiter: match.trailingDelimiter
+    };
+  }
+
+  function captureContentEditableMatch(el) {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+
+    const range = selection.getRangeAt(0);
+    let textNode = range.startContainer;
+    let offset = range.startOffset;
+
+    if (textNode.nodeType !== Node.TEXT_NODE) {
+      if (offset > 0 && textNode.childNodes[offset - 1]?.nodeType === Node.TEXT_NODE) {
+        textNode = textNode.childNodes[offset - 1];
+        offset = textNode.textContent.length;
+      } else {
+        return null;
+      }
+    }
+
+    if (!el.contains(textNode)) return null;
+
+    const textBefore = textNode.textContent.slice(0, offset);
+    const match = findMatchingSnippet(textBefore);
+    if (!match) return null;
+
+    const replaceRange = document.createRange();
+    replaceRange.setStart(textNode, match.triggerStart);
+    replaceRange.setEnd(textNode, match.replaceEnd);
+
+    return {
+      kind: "contenteditable",
+      element: el,
+      snippet: match.snippet,
+      range: replaceRange,
+      textNode,
+      start: match.triggerStart,
+      end: match.replaceEnd,
+      originalTrigger: textNode.textContent.slice(match.triggerStart, match.replaceEnd),
+      trailingDelimiter: match.trailingDelimiter
+    };
+  }
+
+  function applyInputReplacement(context, finalText, cursorOffset) {
+    const el = context.element;
+    const textToInsert = finalText + context.trailingDelimiter;
+    const targetCaret =
+      cursorOffset !== null
+        ? context.start + cursorOffset
+        : context.start + textToInsert.length;
+
+    isExpanding = true;
+    try {
+      el.focus({ preventScroll: false });
+      el.setSelectionRange(context.start, context.end);
+
+      const beforeVal = el.value;
+      let insertedViaExec = false;
+      try {
+        insertedViaExec = document.execCommand("insertText", false, textToInsert);
+      } catch (_err) {
+        insertedViaExec = false;
+      }
+
+      if (!insertedViaExec || el.value === beforeVal) {
+        const nextValue =
+          beforeVal.slice(0, context.start) + textToInsert + beforeVal.slice(context.end);
+        const proto =
+          el.tagName === "TEXTAREA"
+            ? window.HTMLTextAreaElement.prototype
+            : window.HTMLInputElement.prototype;
+        const valueSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (valueSetter) {
+          valueSetter.call(el, nextValue);
+        } else {
+          el.value = nextValue;
+        }
+        el.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            cancelable: false,
+            inputType: "insertReplacementText",
+            data: textToInsert
+          })
+        );
+      }
+
+      el.setSelectionRange(targetCaret, targetCaret);
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+
+      lastExpansion = {
+        kind: "input",
+        element: el,
+        timestamp: Date.now(),
+        beforeValue: beforeVal,
+        afterValue: el.value,
+        afterCaret: targetCaret,
+        originalCaret: context.end,
+        originalTrigger: typeof context.originalTrigger === "string" ? context.originalTrigger : "",
+        snippetLabel: context.snippet ? context.snippet.label : ""
+      };
+    } finally {
+      isExpanding = false;
+    }
+  }
+
+  function applyContentEditableReplacement(context, expanded) {
+    const el = context.element;
+    const textToInsert = expanded.text + context.trailingDelimiter;
+
+    isExpanding = true;
+    try {
+      el.focus({ preventScroll: false });
+      const selection = window.getSelection();
+      if (!selection) return;
+
+      const range = context.range.cloneRange();
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      if (expanded.containsLinks) {
+        const markerId =
+          expanded.cursorOffset !== null
+            ? "qe-cursor-" + Math.random().toString(36).slice(2, 9)
+            : null;
+        const htmlToInsert = renderRichHtmlWithLinks(
+          expanded.rawWithLinks + context.trailingDelimiter,
+          markerId
+        );
+
+        let insertedHtml = false;
+        let fallbackNodes = null;
+        try {
+          insertedHtml = document.execCommand("insertHTML", false, htmlToInsert);
+        } catch (_err) {
+          insertedHtml = false;
+        }
+
+        if (!insertedHtml) {
+          range.deleteContents();
+          const temp = document.createElement("div");
+          temp.innerHTML = htmlToInsert;
+          const frag = document.createDocumentFragment();
+          fallbackNodes = [];
+          let lastNode = null;
+          while (temp.firstChild) {
+            lastNode = temp.firstChild;
+            fallbackNodes.push(lastNode);
+            frag.appendChild(lastNode);
+          }
+          range.insertNode(frag);
+          if (lastNode) {
+            const endRange = document.createRange();
+            endRange.setStartAfter(lastNode);
+            endRange.collapse(true);
+            selection.removeAllRanges();
+            selection.addRange(endRange);
+          }
+          el.dispatchEvent(
+            new InputEvent("input", {
+              bubbles: true,
+              cancelable: false,
+              inputType: "insertReplacementText"
+            })
+          );
+        }
+
+        if (markerId) {
+          const marker = el.querySelector(`#${markerId}`);
+          if (marker) {
+            const caretRange = document.createRange();
+            caretRange.setStartBefore(marker);
+            caretRange.collapse(true);
+            selection.removeAllRanges();
+            selection.addRange(caretRange);
+            marker.remove();
+          }
+        }
+
+        lastExpansion = {
+          kind: "contenteditable",
+          element: el,
+          timestamp: Date.now(),
+          usedExecCommand: insertedHtml,
+          fallbackNodes,
+          originalTrigger: typeof context.originalTrigger === "string" ? context.originalTrigger : "",
+          snippetLabel: context.snippet ? context.snippet.label : ""
+        };
+        return;
+      }
+
+      let inserted = false;
+      let fallbackNodes = null;
+      try {
+        inserted = document.execCommand("insertText", false, textToInsert);
+      } catch (_err) {
+        inserted = false;
+      }
+
+      if (!inserted) {
+        range.deleteContents();
+        const lines = textToInsert.split("\n");
+        const frag = document.createDocumentFragment();
+        fallbackNodes = [];
+        let lastNode = null;
+        lines.forEach((line, idx) => {
+          if (idx > 0) {
+            const br = document.createElement("br");
+            frag.appendChild(br);
+            fallbackNodes.push(br);
+          }
+          const node = document.createTextNode(line);
+          frag.appendChild(node);
+          fallbackNodes.push(node);
+          lastNode = node;
+        });
+        range.insertNode(frag);
+        if (lastNode) {
+          const endRange = document.createRange();
+          endRange.setStart(lastNode, lastNode.textContent.length);
+          endRange.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(endRange);
+        }
+        el.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            cancelable: false,
+            inputType: "insertReplacementText",
+            data: textToInsert
+          })
+        );
+      }
+
+      // Position cursor at {{cursor}} offset when single-line or inside resulting text node
+      if (expanded.cursorOffset !== null && !textToInsert.includes("\n")) {
+        const currentSel = window.getSelection();
+        if (currentSel && currentSel.rangeCount > 0) {
+          const curRange = currentSel.getRangeAt(0);
+          const container = curRange.startContainer;
+          if (container.nodeType === Node.TEXT_NODE) {
+            const deltaBack = textToInsert.length - expanded.cursorOffset;
+            const desiredOffset = Math.max(0, curRange.startOffset - deltaBack);
+            const caretRange = document.createRange();
+            caretRange.setStart(container, desiredOffset);
+            caretRange.collapse(true);
+            currentSel.removeAllRanges();
+            currentSel.addRange(caretRange);
+          }
+        }
+      }
+
+      lastExpansion = {
+        kind: "contenteditable",
+        element: el,
+        timestamp: Date.now(),
+        usedExecCommand: inserted,
+        fallbackNodes,
+        originalTrigger: typeof context.originalTrigger === "string" ? context.originalTrigger : "",
+        snippetLabel: context.snippet ? context.snippet.label : ""
+      };
+    } finally {
+      isExpanding = false;
+    }
+  }
+
+  function openPromptModal(snippet, resolvedTemplate, fields, now, clipboardText = "") {
+    return new Promise((resolve) => {
+      modalOpen = true;
+
+      const host = document.createElement("div");
+      host.id = "quickexpand-modal-host";
+      host.setAttribute("popover", "manual");
+      host.style.cssText = [
+        "all: initial",
+        "position: fixed !important",
+        "inset: 0 !important",
+        "width: 100% !important",
+        "height: 100% !important",
+        "margin: 0 !important",
+        "padding: 0 !important",
+        "border: 0 !important",
+        "background: transparent !important",
+        "overflow: visible !important",
+        "display: block !important",
+        "z-index: 2147483647 !important",
+        "pointer-events: auto !important"
+      ].join(";");
+
+      const shadow = host.attachShadow({ mode: "open" });
+
+      const style = document.createElement("style");
+      style.textContent = `
+        :host {
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+          color: #0f172a;
+        }
+        * {
+          box-sizing: border-box;
+        }
+        .qe-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 2147483647;
+          background: rgba(15, 23, 42, 0.48);
+          backdrop-filter: blur(3px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 16px;
+          animation: qe-fade-in 120ms ease-out;
+        }
+        @keyframes qe-fade-in {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .qe-dialog {
+          width: 100%;
+          max-width: 600px;
+          max-height: 86vh;
+          display: flex;
+          flex-direction: column;
+          background: #ffffff;
+          color: #0f172a;
+          border-radius: 16px;
+          box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.08);
+          overflow: hidden;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        }
+        .qe-header {
+          padding: 15px 20px 13px;
+          border-bottom: 1px solid #e2e8f0;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          background: #ffffff;
+        }
+        .qe-title-group {
+          min-width: 0;
+        }
+        .qe-title {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 600;
+          color: #0f172a;
+          line-height: 1.3;
+        }
+        .qe-subtitle {
+          margin: 2px 0 0;
+          font-size: 12px;
+          color: #64748b;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .qe-badge {
+          flex-shrink: 0;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+          font-size: 12px;
+          font-weight: 600;
+          color: #4f46e5;
+          background: #eef2ff;
+          border: 1px solid #c7d2fe;
+          padding: 3px 9px;
+          border-radius: 7px;
+        }
+        .qe-body {
+          flex: 1 1 auto;
+          padding: 20px 22px;
+          overflow-y: auto;
+          background: #f8fafc;
+        }
+        .qe-madlibs-card {
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          padding: 18px 20px;
+          font-size: 14.5px;
+          line-height: 1.85;
+          color: #1e293b;
+          word-break: break-word;
+          box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        .qe-madlibs-card a {
+          color: #4f46e5;
+          text-decoration: underline;
+        }
+        .qe-madlibs-card ul,
+        .qe-madlibs-card ol {
+          margin: 6px 0 6px 22px;
+          padding: 0;
+        }
+        .qe-madlibs-card li {
+          margin: 4px 0;
+        }
+        .qe-inline-slot {
+          display: inline;
+        }
+        .qe-inline-wrap {
+          display: inline-flex;
+          align-items: center;
+          position: relative;
+          vertical-align: baseline;
+          margin: 0 1px;
+        }
+        .qe-inline-input {
+          appearance: none;
+          font: 500 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+          color: #0f172a;
+          background: #eef2ff;
+          border: 1.5px solid #c7d2fe;
+          border-radius: 7px;
+          padding: 2px 8px;
+          min-width: 74px;
+          max-width: 100%;
+          outline: none;
+          transition: border-color 120ms, background 120ms, box-shadow 120ms;
+        }
+        .qe-inline-input::placeholder {
+          color: #6366f1;
+          opacity: 0.72;
+          font-weight: 500;
+        }
+        .qe-inline-input:hover {
+          border-color: #818cf8;
+          background: #e0e7ff;
+        }
+        .qe-inline-input:focus {
+          background: #ffffff;
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+        }
+        .qe-inline-input.is-filled {
+          background: #f8fafc;
+          border-color: #cbd5e1;
+        }
+        .qe-inline-input.is-filled:focus {
+          background: #ffffff;
+          border-color: #4f46e5;
+        }
+        .qe-inline-input.is-synced {
+          border-style: dashed;
+          border-color: #818cf8;
+          padding-right: 20px;
+        }
+        .qe-inline-input.is-synced:focus {
+          border-style: solid;
+          border-color: #4f46e5;
+        }
+        .qe-sync-dot {
+          position: absolute;
+          right: 6px;
+          top: 50%;
+          transform: translateY(-50%);
+          font-size: 10px;
+          color: #6366f1;
+          pointer-events: none;
+          user-select: none;
+          line-height: 1;
+        }
+        .qe-inline-textarea {
+          display: block;
+          width: 100%;
+          margin: 6px 0;
+          min-height: 70px;
+          resize: vertical;
+          font: 400 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+          color: #0f172a;
+          background: #eef2ff;
+          border: 1.5px solid #c7d2fe;
+          border-radius: 9px;
+          padding: 8px 11px;
+          outline: none;
+          transition: border-color 120ms, background 120ms, box-shadow 120ms;
+        }
+        .qe-inline-textarea::placeholder {
+          color: #6366f1;
+          opacity: 0.72;
+        }
+        .qe-inline-textarea.is-filled {
+          background: #f8fafc;
+          border-color: #cbd5e1;
+        }
+        .qe-inline-textarea:focus {
+          background: #ffffff;
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+        }
+        .qe-inline-select {
+          font: 500 13.5px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+          color: #3730a3;
+          background: #eef2ff;
+          border: 1.5px solid #c7d2fe;
+          border-radius: 7px;
+          padding: 2px 24px 2px 8px;
+          margin: 0 1px;
+          outline: none;
+          cursor: pointer;
+          transition: border-color 120ms, box-shadow 120ms, background 120ms;
+        }
+        .qe-inline-select:hover {
+          background: #e0e7ff;
+          border-color: #818cf8;
+        }
+        .qe-inline-select:focus {
+          background: #ffffff;
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+        }
+        .qe-inline-toggle {
+          display: inline-flex;
+          align-items: baseline;
+          gap: 7px;
+          padding: 3px 9px;
+          margin: 2px 0;
+          border-radius: 8px;
+          border: 1px solid #cbd5e1;
+          background: #f8fafc;
+          cursor: pointer;
+          user-select: none;
+          transition: border-color 120ms, background 120ms, opacity 120ms;
+          vertical-align: baseline;
+          max-width: 100%;
+        }
+        .qe-inline-toggle:hover {
+          border-color: #818cf8;
+        }
+        .qe-inline-toggle.is-checked {
+          background: #eef2ff;
+          border-color: #c7d2fe;
+        }
+        .qe-inline-toggle input[type="checkbox"] {
+          margin: 0;
+          width: 14px;
+          height: 14px;
+          accent-color: #4f46e5;
+          cursor: pointer;
+          flex-shrink: 0;
+          align-self: center;
+        }
+        .qe-inline-toggle-label {
+          font-size: 11px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.03em;
+          color: #4f46e5;
+          flex-shrink: 0;
+        }
+        .qe-inline-toggle-text {
+          font-size: 13.5px;
+          color: #1e293b;
+        }
+        .qe-inline-toggle:not(.is-checked) .qe-inline-toggle-text {
+          color: #94a3b8;
+          text-decoration: line-through;
+        }
+        .qe-inline-link-pill {
+          display: inline-flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 5px;
+          padding: 3px 7px;
+          margin: 0 2px;
+          border-radius: 8px;
+          background: #f0f9ff;
+          border: 1.5px solid #bae6fd;
+          vertical-align: baseline;
+        }
+        .qe-inline-link-icon {
+          font-size: 12px;
+          color: #0284c7;
+          user-select: none;
+        }
+        .qe-inline-link-input {
+          font: 500 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+          color: #0f172a;
+          background: #ffffff;
+          border: 1px solid #cbd5e1;
+          border-radius: 5px;
+          padding: 2px 6px;
+          min-width: 88px;
+          outline: none;
+        }
+        .qe-inline-link-input:focus {
+          border-color: #0284c7;
+          box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
+        }
+        .qe-sizer {
+          position: absolute;
+          visibility: hidden;
+          white-space: pre;
+          font: 500 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+          padding: 2px 10px;
+          pointer-events: none;
+        }
+        .qe-legend {
+          margin-top: 10px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          font-size: 11.5px;
+          color: #64748b;
+        }
+        .qe-footer {
+          padding: 12px 20px;
+          border-top: 1px solid #e2e8f0;
+          background: #ffffff;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .qe-hint {
+          font-size: 11.5px;
+          color: #64748b;
+        }
+        .qe-kbd {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+          font-size: 10.5px;
+          background: #f1f5f9;
+          border: 1px solid #cbd5e1;
+          border-radius: 4px;
+          padding: 1px 5px;
+          color: #334155;
+        }
+        .qe-actions {
+          display: flex;
+          gap: 8px;
+        }
+        .qe-btn {
+          appearance: none;
+          border: none;
+          border-radius: 8px;
+          padding: 8px 15px;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          font-family: inherit;
+          transition: background 120ms, transform 80ms;
+        }
+        .qe-btn-cancel {
+          background: #ffffff;
+          color: #334155;
+          border: 1px solid #cbd5e1;
+        }
+        .qe-btn-cancel:hover {
+          background: #f1f5f9;
+        }
+        .qe-btn-submit {
+          background: #4f46e5;
+          color: #ffffff;
+        }
+        .qe-btn-submit:hover {
+          background: #4338ca;
+        }
+      `;
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "qe-backdrop";
+
+      const dialog = document.createElement("form");
+      dialog.className = "qe-dialog";
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-label", snippet.label || "Fill snippet variables");
+
+      const header = document.createElement("div");
+      header.className = "qe-header";
+
+      const titleGroup = document.createElement("div");
+      titleGroup.className = "qe-title-group";
+      const title = document.createElement("h2");
+      title.className = "qe-title";
+      title.textContent = snippet.label || "Expand Snippet";
+      const subtitle = document.createElement("p");
+      subtitle.className = "qe-subtitle";
+      subtitle.textContent =
+        (snippet.description && snippet.description.trim()) ||
+        "Fill in the blanks directly below, then press Enter to insert.";
+      titleGroup.append(title, subtitle);
+
+      const badge = document.createElement("span");
+      badge.className = "qe-badge";
+      badge.textContent = snippet.trigger;
+
+      header.append(titleGroup, badge);
+
+      const body = document.createElement("div");
+      body.className = "qe-body";
+
+      const sizer = document.createElement("span");
+      sizer.className = "qe-sizer";
+
+      const madlibsCard = document.createElement("div");
+      madlibsCard.className = "qe-madlibs-card";
+
+      // Replace each interactive occurrence with a unique safe sentinel before rich HTML rendering
+      let tokenized = "";
+      let cursor = 0;
+      fields.forEach((occ, i) => {
+        tokenized += resolvedTemplate.slice(cursor, occ.start);
+        tokenized += `\uE000QESLOT${i}\uE001`;
+        cursor = occ.end;
+      });
+      tokenized += resolvedTemplate.slice(cursor);
+
+      const withDynamic = resolveDynamicVariables(tokenized, now, clipboardText).replace(
+        /\{\{\s*cursor\s*\}\}/gi,
+        ""
+      );
+      const renderedHtml = renderRichHtmlWithLinks(withDynamic, null).replace(
+        /\uE000QESLOT(\d+)\uE001/g,
+        '<span class="qe-inline-slot" data-qe-slot="$1"></span>'
+      );
+      madlibsCard.innerHTML = renderedHtml;
+
+      const valuesMap = {};
+      const inputElements = [];
+      const syncedControlsMap = new Map();
+
+      function resizeInlineInput(inputEl, extraPx = 12) {
+        const text = inputEl.value || inputEl.placeholder || "";
+        sizer.textContent = text;
+        const measured = Math.ceil(sizer.getBoundingClientRect().width) + extraPx;
+        inputEl.style.width = `${Math.max(76, Math.min(measured, 460))}px`;
+      }
+
+      fields.forEach((field, index) => {
+        const slot = madlibsCard.querySelector(`.qe-inline-slot[data-qe-slot="${index}"]`);
+        if (!slot) return;
+
+        if (field.kind === "choice") {
+          valuesMap[field.key] = field.defaultValue;
+          const select = document.createElement("select");
+          select.className = "qe-inline-select";
+          select.title = field.label;
+          field.options.forEach((optText) => {
+            const opt = document.createElement("option");
+            opt.value = optText;
+            opt.textContent = optText;
+            select.appendChild(opt);
+          });
+          select.value = field.defaultValue;
+          select.addEventListener("change", () => {
+            valuesMap[field.key] = select.value;
+          });
+          select.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+          slot.replaceWith(select);
+          inputElements.push(select);
+          return;
+        }
+
+        if (field.kind === "toggle") {
+          valuesMap[field.key] = Boolean(field.defaultChecked);
+
+          const toggleWrap = document.createElement("label");
+          toggleWrap.className = "qe-inline-toggle" + (field.defaultChecked ? " is-checked" : "");
+          toggleWrap.title = `Toggle "${field.label}"`;
+
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = Boolean(field.defaultChecked);
+          checkbox.addEventListener("change", () => {
+            valuesMap[field.key] = checkbox.checked;
+            toggleWrap.classList.toggle("is-checked", checkbox.checked);
+          });
+          checkbox.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+
+          const lblSpan = document.createElement("span");
+          lblSpan.className = "qe-inline-toggle-label";
+          lblSpan.textContent = field.label;
+
+          const textSpan = document.createElement("span");
+          textSpan.className = "qe-inline-toggle-text";
+          textSpan.textContent = resolveDynamicVariables(field.blockText, now, clipboardText)
+            .replace(/\s+/g, " ")
+            .trim();
+
+          toggleWrap.append(checkbox, lblSpan, textSpan);
+          slot.replaceWith(toggleWrap);
+          inputElements.push(checkbox);
+          return;
+        }
+
+        if (field.kind === "link") {
+          valuesMap[field.key] = { text: "", url: "" };
+
+          const pill = document.createElement("span");
+          pill.className = "qe-inline-link-pill";
+
+          const icon = document.createElement("span");
+          icon.className = "qe-inline-link-icon";
+          icon.textContent = "🔗";
+
+          const textInput = document.createElement("input");
+          textInput.type = "text";
+          textInput.className = "qe-inline-link-input";
+          textInput.placeholder = field.label || "Link text";
+          textInput.addEventListener("input", () => {
+            valuesMap[field.key].text = textInput.value;
+            resizeInlineInput(textInput, 14);
+          });
+          textInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+
+          const urlInput = document.createElement("input");
+          urlInput.type = "text";
+          urlInput.className = "qe-inline-link-input";
+          urlInput.placeholder = "https://...";
+          urlInput.addEventListener("input", () => {
+            valuesMap[field.key].url = urlInput.value;
+            resizeInlineInput(urlInput, 14);
+          });
+          urlInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+
+          pill.append(icon, textInput, urlInput);
+          slot.replaceWith(pill);
+          inputElements.push(textInput);
+          requestAnimationFrame(() => {
+            resizeInlineInput(textInput, 14);
+            resizeInlineInput(urlInput, 14);
+          });
+          return;
+        }
+
+        if (!Object.prototype.hasOwnProperty.call(valuesMap, field.key)) {
+          valuesMap[field.key] = "";
+        }
+
+        if (field.kind === "textarea") {
+          const textarea = document.createElement("textarea");
+          textarea.className = "qe-inline-textarea";
+          textarea.value = valuesMap[field.key] || "";
+          textarea.placeholder = field.defaultValue
+            ? `${field.label} (default: ${field.defaultValue})`
+            : field.label;
+
+          const syncTextarea = (val) => {
+            textarea.value = val;
+            textarea.classList.toggle("is-filled", val.length > 0);
+            textarea.style.height = "auto";
+            textarea.style.height = `${Math.max(70, textarea.scrollHeight)}px`;
+          };
+
+          if (field.synced) {
+            if (!syncedControlsMap.has(field.key)) syncedControlsMap.set(field.key, []);
+            syncedControlsMap.get(field.key).push(syncTextarea);
+          }
+
+          textarea.addEventListener("input", () => {
+            valuesMap[field.key] = textarea.value;
+            textarea.classList.toggle("is-filled", textarea.value.length > 0);
+            textarea.style.height = "auto";
+            textarea.style.height = `${Math.max(70, textarea.scrollHeight)}px`;
+            if (field.synced) {
+              (syncedControlsMap.get(field.key) || []).forEach((fn) => {
+                if (fn !== syncTextarea) fn(textarea.value);
+              });
+            }
+          });
+
+          textarea.addEventListener("keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+
+          slot.replaceWith(textarea);
+          inputElements.push(textarea);
+          return;
+        }
+
+        // Default: single-line inline blank
+        const wrap = document.createElement("span");
+        wrap.className = "qe-inline-wrap";
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "qe-inline-input" + (field.synced ? " is-synced" : "");
+        input.value = valuesMap[field.key] || "";
+        input.placeholder = field.defaultValue
+          ? `${field.label} (${field.defaultValue})`
+          : field.label;
+        input.title = field.synced
+          ? `${field.label} — synced field (updates all matching blanks)`
+          : field.label;
+
+        const extraPx = field.synced ? 26 : 12;
+
+        const syncInput = (val) => {
+          input.value = val;
+          input.classList.toggle("is-filled", val.length > 0);
+          resizeInlineInput(input, extraPx);
+        };
+
+        if (field.synced) {
+          if (!syncedControlsMap.has(field.key)) syncedControlsMap.set(field.key, []);
+          syncedControlsMap.get(field.key).push(syncInput);
+        }
+
+        input.addEventListener("input", () => {
+          valuesMap[field.key] = input.value;
+          input.classList.toggle("is-filled", input.value.length > 0);
+          resizeInlineInput(input, extraPx);
+          if (field.synced) {
+            (syncedControlsMap.get(field.key) || []).forEach((fn) => {
+              if (fn !== syncInput) fn(input.value);
+            });
+          }
+        });
+
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          }
+        });
+
+        wrap.appendChild(input);
+        if (field.synced) {
+          const dot = document.createElement("span");
+          dot.className = "qe-sync-dot";
+          dot.textContent = "⇄";
+          wrap.appendChild(dot);
+        }
+
+        slot.replaceWith(wrap);
+        inputElements.push(input);
+        requestAnimationFrame(() => resizeInlineInput(input, extraPx));
+      });
+
+      body.appendChild(madlibsCard);
+
+      const hasSynced = fields.some((f) => f.synced);
+      const hasDefault = fields.some((f) => f.defaultValue && (f.kind === "prompt" || f.kind === "textarea"));
+      if (hasSynced || hasDefault) {
+        const legend = document.createElement("div");
+        legend.className = "qe-legend";
+        const parts = [];
+        if (hasSynced) parts.push("⇄ Dashed fields stay in sync");
+        if (hasDefault) parts.push("Leave blank to use default in parentheses");
+        legend.textContent = parts.join(" · ");
+        body.appendChild(legend);
+      }
+
+      const footer = document.createElement("div");
+      footer.className = "qe-footer";
+
+      const hint = document.createElement("span");
+      hint.className = "qe-hint";
+      hint.innerHTML = fields.some((f) => f.kind === "textarea")
+        ? '<span class="qe-kbd">Tab</span> next · <span class="qe-kbd">Ctrl+Enter</span> insert · <span class="qe-kbd">Esc</span> cancel'
+        : '<span class="qe-kbd">Tab</span> next · <span class="qe-kbd">Enter</span> insert · <span class="qe-kbd">Esc</span> cancel';
+
+      const actions = document.createElement("div");
+      actions.className = "qe-actions";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "qe-btn qe-btn-cancel";
+      cancelBtn.textContent = "Cancel";
+
+      const submitBtn = document.createElement("button");
+      submitBtn.type = "submit";
+      submitBtn.className = "qe-btn qe-btn-submit";
+      submitBtn.textContent = "Insert";
+
+      actions.append(cancelBtn, submitBtn);
+      footer.append(hint, actions);
+
+      dialog.append(header, body, footer);
+      backdrop.appendChild(dialog);
+      shadow.append(style, sizer, backdrop);
+      document.documentElement.appendChild(host);
+      try {
+        if (typeof host.showPopover === "function") {
+          host.showPopover();
+        }
+      } catch (_err) {
+        // Fallback to fixed z-index overlay if popover API is unavailable
+      }
+
+      function cleanup() {
+        document.removeEventListener("keydown", onGlobalKeyDown, true);
+        try {
+          if (typeof host.hidePopover === "function") {
+            host.hidePopover();
+          }
+        } catch (_err) {
+          // Ignore if popover was not open
+        }
+        host.remove();
+        modalOpen = false;
+      }
+
+      function cancel() {
+        cleanup();
+        resolve(null);
+      }
+
+      function submit() {
+        cleanup();
+        resolve({ ...valuesMap });
+      }
+
+      function onGlobalKeyDown(e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+        }
+      }
+
+      document.addEventListener("keydown", onGlobalKeyDown, true);
+      backdrop.addEventListener("mousedown", (e) => {
+        if (e.target === backdrop) cancel();
+      });
+      cancelBtn.addEventListener("click", cancel);
+      dialog.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submit();
+      });
+
+      requestAnimationFrame(() => {
+        if (inputElements[0]) {
+          inputElements[0].focus();
+          if (typeof inputElements[0].select === "function") {
+            inputElements[0].select();
+          }
+        }
+      });
+    });
+  }
+
+  let toastHost = null;
+  let toastTimer = null;
+
+  function showPageToast(message) {
+    if (!message) return;
+    if (toastHost && toastHost.isConnected) {
+      try {
+        if (typeof toastHost.hidePopover === "function") toastHost.hidePopover();
+      } catch (_err) {
+        // ignore
+      }
+      toastHost.remove();
+    }
+    clearTimeout(toastTimer);
+
+    const host = document.createElement("div");
+    host.id = "quickexpand-toast-host";
+    host.setAttribute("popover", "manual");
+    host.style.cssText = [
+      "all: initial",
+      "position: fixed !important",
+      "bottom: 20px !important",
+      "right: 20px !important",
+      "left: auto !important",
+      "top: auto !important",
+      "margin: 0 !important",
+      "padding: 0 !important",
+      "border: 0 !important",
+      "background: transparent !important",
+      "overflow: visible !important",
+      "pointer-events: none !important",
+      "z-index: 2147483647 !important"
+    ].join(";");
+
+    const shadow = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = `
+      .qe-toast {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: #ffffff;
+        background: rgba(15, 23, 42, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 9px;
+        padding: 9px 14px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        animation: qeToastIn 140ms ease-out;
+      }
+      .qe-toast-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #818cf8;
+        flex-shrink: 0;
+      }
+      @keyframes qeToastIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+    `;
+    const pill = document.createElement("div");
+    pill.className = "qe-toast";
+    const dot = document.createElement("span");
+    dot.className = "qe-toast-dot";
+    const text = document.createElement("span");
+    text.textContent = message;
+    pill.append(dot, text);
+
+    shadow.append(style, pill);
+    document.documentElement.appendChild(host);
+    try {
+      if (typeof host.showPopover === "function") host.showPopover();
+    } catch (_err) {
+      // Fallback to fixed positioning
+    }
+    toastHost = host;
+    toastTimer = setTimeout(() => {
+      if (toastHost === host && host.isConnected) {
+        try {
+          if (typeof host.hidePopover === "function") host.hidePopover();
+        } catch (_err) {
+          // ignore
+        }
+        host.remove();
+        toastHost = null;
+      }
+    }, 2300);
+  }
+
+  async function copyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_err) {
+      // Fallback below
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function tryUndoLastExpansion(event) {
+    if (settings.undoOnBackspace === false || !lastExpansion) return false;
+    if (Date.now() - lastExpansion.timestamp > UNDO_WINDOW_MS) {
+      lastExpansion = null;
+      return false;
+    }
+
+    const record = lastExpansion;
+    if (!record.element || !record.element.isConnected) {
+      lastExpansion = null;
+      return false;
+    }
+
+    const activeTarget = getEditableTarget(event.target);
+    if (!activeTarget || activeTarget.element !== record.element) {
+      lastExpansion = null;
+      return false;
+    }
+
+    if (record.kind === "input") {
+      const el = record.element;
+      if (
+        el.value !== record.afterValue ||
+        el.selectionStart !== record.afterCaret ||
+        el.selectionEnd !== record.afterCaret
+      ) {
+        lastExpansion = null;
+        return false;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      isExpanding = true;
+      try {
+        el.focus({ preventScroll: false });
+        const proto =
+          el.tagName === "TEXTAREA"
+            ? window.HTMLTextAreaElement.prototype
+            : window.HTMLInputElement.prototype;
+        const valueSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (valueSetter) {
+          valueSetter.call(el, record.beforeValue);
+        } else {
+          el.value = record.beforeValue;
+        }
+        el.setSelectionRange(record.originalCaret, record.originalCaret);
+        el.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            cancelable: false,
+            inputType: "historyUndo"
+          })
+        );
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } finally {
+        isExpanding = false;
+      }
+
+      lastExpansion = null;
+      showPageToast(
+        record.originalTrigger
+          ? `Undid expansion — restored ${record.originalTrigger}`
+          : "Undid snippet insertion"
+      );
+      return true;
+    }
+
+    if (record.kind === "contenteditable") {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const el = record.element;
+      isExpanding = true;
+      let undone = false;
+      try {
+        el.focus({ preventScroll: false });
+        if (record.usedExecCommand) {
+          try {
+            undone = document.execCommand("undo");
+          } catch (_err) {
+            undone = false;
+          }
+        }
+        if (!undone && Array.isArray(record.fallbackNodes) && record.fallbackNodes.length > 0) {
+          const connectedNodes = record.fallbackNodes.filter((n) => n && n.isConnected && el.contains(n));
+          if (connectedNodes.length > 0) {
+            const firstNode = connectedNodes[0];
+            const parent = firstNode.parentNode;
+            if (parent) {
+              const triggerNode = record.originalTrigger
+                ? document.createTextNode(record.originalTrigger)
+                : null;
+              if (triggerNode) {
+                parent.insertBefore(triggerNode, firstNode);
+              }
+              connectedNodes.forEach((n) => {
+                if (n.parentNode) n.parentNode.removeChild(n);
+              });
+              const sel = window.getSelection();
+              if (sel && triggerNode) {
+                const r = document.createRange();
+                r.setStart(triggerNode, triggerNode.textContent.length);
+                r.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(r);
+              }
+              el.dispatchEvent(
+                new InputEvent("input", {
+                  bubbles: true,
+                  cancelable: false,
+                  inputType: "historyUndo"
+                })
+              );
+              undone = true;
+            }
+          }
+        }
+      } finally {
+        isExpanding = false;
+      }
+
+      lastExpansion = null;
+      if (undone) {
+        showPageToast(
+          record.originalTrigger
+            ? `Undid expansion — restored ${record.originalTrigger}`
+            : "Undid snippet insertion"
+        );
+      }
+      return undone;
+    }
+
+    lastExpansion = null;
+    return false;
+  }
+
+  function captureCurrentEditableContext() {
+    const target = getEditableTarget(document.activeElement);
+    if (!target) return null;
+
+    if (target.kind === "input") {
+      const el = target.element;
+      const start = typeof el.selectionStart === "number" ? el.selectionStart : el.value.length;
+      const end = typeof el.selectionEnd === "number" ? el.selectionEnd : el.value.length;
+      return {
+        kind: "input",
+        element: el,
+        start,
+        end,
+        originalTrigger: el.value.slice(start, end),
+        trailingDelimiter: ""
+      };
+    }
+
+    const el = target.element;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && el.contains(sel.getRangeAt(0).startContainer)) {
+      const range = sel.getRangeAt(0).cloneRange();
+      return {
+        kind: "contenteditable",
+        element: el,
+        range,
+        originalTrigger: sel.toString(),
+        trailingDelimiter: ""
+      };
+    }
+
+    const endRange = document.createRange();
+    endRange.selectNodeContents(el);
+    endRange.collapse(false);
+    return {
+      kind: "contenteditable",
+      element: el,
+      range: endRange,
+      originalTrigger: "",
+      trailingDelimiter: ""
+    };
+  }
+
+  function scoreSnippetMatch(snippet, query) {
+    if (!query) return 100;
+    const q = query.toLowerCase();
+    const trigger = (snippet.trigger || "").toLowerCase();
+    const label = (snippet.label || "").toLowerCase();
+    const description = (snippet.description || "").toLowerCase();
+    const folder = (snippet.folder || "").toLowerCase();
+    const body = (snippet.body || "").toLowerCase();
+
+    if (trigger === q || label === q) return 1000;
+    if (trigger.startsWith(q)) return 800;
+    if (label.startsWith(q)) return 700;
+    if (trigger.includes(q)) return 550;
+    if (label.includes(q)) return 450;
+    if (description.includes(q)) return 360;
+    if (folder.includes(q)) return 300;
+    if (body.includes(q)) return 150;
+
+    // Subsequence fuzzy match across trigger + label
+    const hay = `${trigger} ${label}`;
+    let hi = 0;
+    for (let qi = 0; qi < q.length; qi += 1) {
+      const found = hay.indexOf(q[qi], hi);
+      if (found === -1) return 0;
+      hi = found + 1;
+    }
+    return 80;
+  }
+
+  function renderPalettePreviewHtml(snippet) {
+    const resolved = resolveNestedSnippets(snippet.body || "", snippet.trigger);
+    const occurrences = parseInteractiveOccurrences(resolved);
+    let tokenized = "";
+    let cursor = 0;
+    const pillHtmls = [];
+
+    occurrences.forEach((occ, i) => {
+      tokenized += resolved.slice(cursor, occ.start);
+      tokenized += `\uE000QEPV${i}\uE001`;
+      cursor = occ.end;
+
+      let pillText = occ.label;
+      let pillClass = "qe-pv-pill";
+      if (occ.kind === "choice") {
+        pillText = `${occ.label}: ${occ.options.join(" / ")}`;
+        pillClass += " qe-pv-pill-choice";
+      } else if (occ.kind === "toggle") {
+        pillText = `${occ.defaultChecked ? "☑" : "☐"} ${occ.label}`;
+        pillClass += " qe-pv-pill-toggle";
+      } else if (occ.kind === "link") {
+        pillText = `🔗 ${occ.label}`;
+        pillClass += " qe-pv-pill-link";
+      } else if (occ.kind === "textarea") {
+        pillText = occ.synced ? `⇄ ${occ.label} (multi-line)` : `${occ.label} (multi-line)`;
+      } else if (occ.synced) {
+        pillText = `⇄ ${occ.label}`;
+        pillClass += " qe-pv-pill-sync";
+      }
+      pillHtmls.push(`<span class="${pillClass}">${escapeHtml(pillText)}</span>`);
+    });
+    tokenized += resolved.slice(cursor);
+
+    const withDynamic = resolveDynamicVariables(tokenized, new Date(), "[Clipboard]").replace(
+      /\{\{\s*cursor\s*\}\}/gi,
+      ""
+    );
+    return renderRichHtmlWithLinks(withDynamic, null).replace(
+      /\uE000QEPV(\d+)\uE001/g,
+      (_m, idxStr) => pillHtmls[Number(idxStr)] || ""
+    );
+  }
+
+  let activePaletteClose = null;
+  let paletteOpenedAt = 0;
+
+  function openCommandPalette(capturedContext) {
+    return new Promise((resolve) => {
+      paletteOpen = true;
+      paletteOpenedAt = Date.now();
+
+      const host = document.createElement("div");
+      host.id = "quickexpand-palette-host";
+      host.setAttribute("popover", "manual");
+      host.style.cssText = [
+        "all: initial",
+        "position: fixed !important",
+        "inset: 0 !important",
+        "width: 100% !important",
+        "height: 100% !important",
+        "margin: 0 !important",
+        "padding: 0 !important",
+        "border: 0 !important",
+        "background: transparent !important",
+        "overflow: visible !important",
+        "display: block !important",
+        "z-index: 2147483647 !important",
+        "isolation: isolate !important"
+      ].join(";");
+
+      const shadow = host.attachShadow({ mode: "open" });
+      const style = document.createElement("style");
+      style.textContent = `
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
+        .qe-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(15, 23, 42, 0.44);
+          backdrop-filter: blur(2.5px);
+          display: flex;
+          align-items: flex-start;
+          justify-content: center;
+          padding: 10vh 16px 24px;
+          animation: qeFadeIn 110ms ease-out;
+        }
+        @keyframes qeFadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .qe-palette {
+          width: 100%;
+          max-width: 780px;
+          background: #ffffff;
+          color: #0f172a;
+          border-radius: 15px;
+          box-shadow: 0 24px 64px rgba(15, 23, 42, 0.30), 0 0 0 1px rgba(15, 23, 42, 0.08);
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+          max-height: 74vh;
+        }
+        .qe-search-bar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 13px 16px;
+          border-bottom: 1px solid #e2e8f0;
+          background: #ffffff;
+        }
+        .qe-search-icon {
+          color: #64748b;
+          font-size: 16px;
+          line-height: 1;
+          user-select: none;
+        }
+        .qe-search-input {
+          flex: 1;
+          border: none;
+          outline: none;
+          font-size: 14.5px;
+          color: #0f172a;
+          background: transparent;
+        }
+        .qe-search-input::placeholder {
+          color: #94a3b8;
+        }
+        .qe-mode-pill {
+          font-size: 11px;
+          font-weight: 600;
+          padding: 3px 9px;
+          border-radius: 999px;
+          background: #eef2ff;
+          color: #4338ca;
+          white-space: nowrap;
+        }
+        .qe-split {
+          display: grid;
+          grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+          min-height: 320px;
+          max-height: 430px;
+          overflow: hidden;
+        }
+        @media (max-width: 640px) {
+          .qe-split {
+            grid-template-columns: 1fr;
+          }
+          .qe-preview-pane {
+            display: none !important;
+          }
+        }
+        .qe-results {
+          overflow-y: auto;
+          padding: 6px;
+          border-right: 1px solid #e2e8f0;
+          background: #ffffff;
+        }
+        .qe-row {
+          width: 100%;
+          text-align: left;
+          background: transparent;
+          border: 1px solid transparent;
+          border-radius: 9px;
+          padding: 9px 11px;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+          transition: background 80ms ease;
+        }
+        .qe-row:hover,
+        .qe-row.active {
+          background: #f1f5f9;
+        }
+        .qe-row.active {
+          border-color: #c7d2fe;
+          background: #eef2ff;
+        }
+        .qe-row-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .qe-row-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          min-width: 0;
+        }
+        .qe-row-label {
+          font-size: 13.5px;
+          font-weight: 600;
+          color: #0f172a;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .qe-row-folder {
+          font-size: 10px;
+          font-weight: 600;
+          color: #475569;
+          background: #e2e8f0;
+          padding: 1px 6px;
+          border-radius: 5px;
+          flex-shrink: 0;
+        }
+        .qe-row.active .qe-row-folder {
+          background: #dbeafe;
+          color: #1e40af;
+        }
+        .qe-row-trigger {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 11px;
+          font-weight: 600;
+          color: #4f46e5;
+          background: #eef2ff;
+          padding: 2px 7px;
+          border-radius: 6px;
+          flex-shrink: 0;
+        }
+        .qe-row.active .qe-row-trigger {
+          background: #4f46e5;
+          color: #ffffff;
+        }
+        .qe-row-preview {
+          font-size: 12px;
+          color: #64748b;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .qe-preview-pane {
+          display: flex;
+          flex-direction: column;
+          background: #f8fafc;
+          overflow: hidden;
+        }
+        .qe-pv-header {
+          padding: 12px 16px 10px;
+          border-bottom: 1px solid #e2e8f0;
+          background: #ffffff;
+        }
+        .qe-pv-title-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .qe-pv-title {
+          font-size: 13.5px;
+          font-weight: 600;
+          color: #0f172a;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .qe-pv-desc {
+          margin-top: 3px;
+          font-size: 12px;
+          color: #64748b;
+          line-height: 1.4;
+        }
+        .qe-pv-body {
+          flex: 1 1 auto;
+          padding: 14px 16px;
+          overflow-y: auto;
+          font-size: 13.5px;
+          line-height: 1.6;
+          color: #1e293b;
+          word-break: break-word;
+        }
+        .qe-pv-body a {
+          color: #4f46e5;
+          text-decoration: underline;
+        }
+        .qe-pv-body ul,
+        .qe-pv-body ol {
+          margin: 4px 0 4px 20px;
+          padding: 0;
+        }
+        .qe-pv-body li {
+          margin: 2px 0;
+        }
+        .qe-pv-pill {
+          display: inline-flex;
+          align-items: center;
+          padding: 0 7px;
+          margin: 0 1px;
+          border-radius: 5px;
+          font-size: 12px;
+          font-weight: 600;
+          background: #eef2ff;
+          color: #4338ca;
+          border: 1px solid #c7d2fe;
+          line-height: 1.5;
+        }
+        .qe-pv-pill-sync {
+          border-style: dashed;
+        }
+        .qe-pv-pill-choice {
+          background: #f5f3ff;
+          color: #6d28d9;
+          border-color: #ddd6fe;
+        }
+        .qe-pv-pill-toggle {
+          background: #ecfdf5;
+          color: #047857;
+          border-color: #a7f3d0;
+        }
+        .qe-pv-pill-link {
+          background: #f0f9ff;
+          color: #0369a1;
+          border-color: #bae6fd;
+        }
+        .qe-pv-empty {
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #94a3b8;
+          font-size: 12.5px;
+          padding: 20px;
+          text-align: center;
+        }
+        .qe-empty {
+          padding: 28px 16px;
+          text-align: center;
+          font-size: 13px;
+          color: #64748b;
+        }
+        .qe-footer {
+          padding: 9px 14px;
+          border-top: 1px solid #e2e8f0;
+          background: #ffffff;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          font-size: 11.5px;
+          color: #64748b;
+        }
+        .qe-kbd {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 10.5px;
+          background: #f8fafc;
+          border: 1px solid #cbd5e1;
+          border-radius: 4px;
+          padding: 1px 5px;
+          color: #334155;
+        }
+      `;
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "qe-backdrop";
+
+      const palette = document.createElement("div");
+      palette.className = "qe-palette";
+      palette.setAttribute("role", "dialog");
+      palette.setAttribute("aria-label", "QuickExpand Command Palette");
+
+      const searchBar = document.createElement("div");
+      searchBar.className = "qe-search-bar";
+
+      const icon = document.createElement("span");
+      icon.className = "qe-search-icon";
+      icon.textContent = "⌕";
+
+      const searchInput = document.createElement("input");
+      searchInput.type = "text";
+      searchInput.className = "qe-search-input";
+      searchInput.placeholder = "Search snippets by name, shortcut, description, or folder...";
+      searchInput.autocomplete = "off";
+
+      const modePill = document.createElement("span");
+      modePill.className = "qe-mode-pill";
+      modePill.textContent = capturedContext ? "Insert" : "Copy to clipboard";
+
+      searchBar.append(icon, searchInput, modePill);
+
+      const splitWrap = document.createElement("div");
+      splitWrap.className = "qe-split";
+
+      const resultsEl = document.createElement("div");
+      resultsEl.className = "qe-results";
+
+      const previewPane = document.createElement("div");
+      previewPane.className = "qe-preview-pane";
+
+      splitWrap.append(resultsEl, previewPane);
+
+      const footer = document.createElement("div");
+      footer.className = "qe-footer";
+
+      const hintLeft = document.createElement("span");
+      hintLeft.innerHTML = `<span class="qe-kbd">↑↓</span> navigate · <span class="qe-kbd">Enter</span> ${
+        capturedContext ? "insert" : "copy"
+      } · <span class="qe-kbd">Esc</span> close`;
+
+      const countRight = document.createElement("span");
+
+      footer.append(hintLeft, countRight);
+      palette.append(searchBar, splitWrap, footer);
+      backdrop.appendChild(palette);
+      shadow.append(style, backdrop);
+      document.documentElement.appendChild(host);
+
+      try {
+        if (typeof host.showPopover === "function") host.showPopover();
+      } catch (_err) {
+        // Fallback to fixed overlay
+      }
+
+      let filtered = [];
+      let selectedIndex = 0;
+
+      function getFilteredSnippets(query) {
+        const q = (query || "").trim();
+        const scored = snippets
+          .map((s) => ({ snippet: s, score: scoreSnippetMatch(s, q) }))
+          .filter((item) => item.score > 0)
+          .sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            return (a.snippet.label || "").localeCompare(b.snippet.label || "");
+          });
+        return scored.map((item) => item.snippet);
+      }
+
+      function renderPreviewPane() {
+        previewPane.innerHTML = "";
+        const active = filtered[selectedIndex];
+        if (!active) {
+          const emptyPv = document.createElement("div");
+          emptyPv.className = "qe-pv-empty";
+          emptyPv.textContent = "Select a snippet to preview its contents.";
+          previewPane.appendChild(emptyPv);
+          return;
+        }
+
+        const pvHeader = document.createElement("div");
+        pvHeader.className = "qe-pv-header";
+
+        const pvTitleRow = document.createElement("div");
+        pvTitleRow.className = "qe-pv-title-row";
+
+        const pvTitle = document.createElement("div");
+        pvTitle.className = "qe-pv-title";
+        pvTitle.textContent = active.label || active.trigger;
+
+        const pvTrig = document.createElement("span");
+        pvTrig.className = "qe-row-trigger";
+        pvTrig.textContent = active.trigger;
+
+        pvTitleRow.append(pvTitle, pvTrig);
+        pvHeader.appendChild(pvTitleRow);
+
+        if (active.description) {
+          const pvDesc = document.createElement("div");
+          pvDesc.className = "qe-pv-desc";
+          pvDesc.textContent = active.description;
+          pvHeader.appendChild(pvDesc);
+        }
+
+        const pvBody = document.createElement("div");
+        pvBody.className = "qe-pv-body";
+        pvBody.innerHTML = renderPalettePreviewHtml(active) || '<span style="color:#94a3b8">(empty snippet)</span>';
+
+        previewPane.append(pvHeader, pvBody);
+      }
+
+      function renderResults() {
+        filtered = getFilteredSnippets(searchInput.value);
+        if (selectedIndex >= filtered.length) selectedIndex = Math.max(0, filtered.length - 1);
+        resultsEl.innerHTML = "";
+        countRight.textContent = `${filtered.length} snippet${filtered.length === 1 ? "" : "s"}`;
+
+        if (filtered.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "qe-empty";
+          empty.textContent =
+            snippets.length === 0
+              ? "No enabled snippets yet. Click the QuickExpand toolbar icon to add one."
+              : "No snippets match your search.";
+          resultsEl.appendChild(empty);
+          renderPreviewPane();
+          return;
+        }
+
+        filtered.forEach((snippet, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "qe-row" + (idx === selectedIndex ? " active" : "");
+
+          const top = document.createElement("div");
+          top.className = "qe-row-top";
+
+          const titleWrap = document.createElement("div");
+          titleWrap.className = "qe-row-title-wrap";
+
+          const labelEl = document.createElement("span");
+          labelEl.className = "qe-row-label";
+          labelEl.textContent = snippet.label || snippet.trigger;
+          titleWrap.appendChild(labelEl);
+
+          if (snippet.folder) {
+            const folderEl = document.createElement("span");
+            folderEl.className = "qe-row-folder";
+            folderEl.textContent = snippet.folder;
+            titleWrap.appendChild(folderEl);
+          }
+
+          const triggerEl = document.createElement("span");
+          triggerEl.className = "qe-row-trigger";
+          triggerEl.textContent = snippet.trigger;
+
+          top.append(titleWrap, triggerEl);
+
+          const preview = document.createElement("div");
+          preview.className = "qe-row-preview";
+          preview.textContent =
+            (snippet.description && snippet.description.trim()) ||
+            (snippet.body || "").replace(/\s+/g, " ").trim() ||
+            "(empty)";
+
+          btn.append(top, preview);
+          btn.addEventListener("mouseenter", () => {
+            if (selectedIndex !== idx) {
+              selectedIndex = idx;
+              updateActiveClass();
+            }
+          });
+          btn.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            choose(snippet);
+          });
+          resultsEl.appendChild(btn);
+        });
+
+        renderPreviewPane();
+      }
+
+      function updateActiveClass() {
+        const rows = resultsEl.querySelectorAll(".qe-row");
+        rows.forEach((row, idx) => {
+          row.classList.toggle("active", idx === selectedIndex);
+        });
+        if (rows[selectedIndex]) {
+          rows[selectedIndex].scrollIntoView({ block: "nearest" });
+        }
+        renderPreviewPane();
+      }
+
+      function cleanup() {
+        document.removeEventListener("keydown", onKeyDown, true);
+        try {
+          if (typeof host.hidePopover === "function") host.hidePopover();
+        } catch (_err) {
+          // ignore
+        }
+        host.remove();
+        paletteOpen = false;
+        activePaletteClose = null;
+      }
+
+      function cancel() {
+        cleanup();
+        resolve(null);
+      }
+
+      function choose(snippet) {
+        cleanup();
+        resolve(snippet);
+      }
+
+      activePaletteClose = cancel;
+
+      function onKeyDown(e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+          return;
+        }
+        if (e.key === "ArrowDown" || (e.ctrlKey && e.key.toLowerCase() === "n")) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (filtered.length > 0) {
+            selectedIndex = (selectedIndex + 1) % filtered.length;
+            updateActiveClass();
+          }
+          return;
+        }
+        if (e.key === "ArrowUp" || (e.ctrlKey && e.key.toLowerCase() === "p")) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (filtered.length > 0) {
+            selectedIndex = (selectedIndex - 1 + filtered.length) % filtered.length;
+            updateActiveClass();
+          }
+          return;
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          if (filtered[selectedIndex]) {
+            choose(filtered[selectedIndex]);
+          }
+        }
+      }
+
+      searchInput.addEventListener("input", () => {
+        selectedIndex = 0;
+        renderResults();
+      });
+      backdrop.addEventListener("mousedown", (e) => {
+        if (e.target === backdrop) cancel();
+      });
+      document.addEventListener("keydown", onKeyDown, true);
+
+      renderResults();
+      requestAnimationFrame(() => {
+        searchInput.focus();
+      });
+    });
+  }
+
+  async function executeSnippetFromExternal(chosenSnippet, capturedContext) {
+    if (capturedContext && capturedContext.element && capturedContext.element.isConnected) {
+      await handleExpansion({
+        ...capturedContext,
+        snippet: chosenSnippet
+      });
+      return;
+    }
+
+    // No editable field focused: expand snippet (with prompt if needed) and copy to clipboard
+    const now = new Date();
+    const resolvedTemplate = resolveNestedSnippets(chosenSnippet.body, chosenSnippet.trigger);
+    const clipboardText = CLIPBOARD_TOKEN_REGEX.test(resolvedTemplate)
+      ? await readClipboardText()
+      : "";
+    const fields = extractPromptFields(resolvedTemplate);
+    let valuesMap = {};
+
+    if (fields.length > 0) {
+      const userValues = await openPromptModal(
+        chosenSnippet,
+        resolvedTemplate,
+        fields,
+        now,
+        clipboardText
+      );
+      if (userValues === null) return;
+      valuesMap = userValues;
+    }
+
+    const expanded = finalizeExpansion(resolvedTemplate, valuesMap, now, clipboardText);
+    const copied = await copyTextToClipboard(expanded.text);
+    showPageToast(
+      copied
+        ? `Copied "${chosenSnippet.label || chosenSnippet.trigger}" to clipboard`
+        : "Could not access clipboard on this page"
+    );
+  }
+
+  async function handleTriggerSnippetById(snippetId) {
+    if (modalOpen || paletteOpen) return;
+    const isTop = window === window.top;
+    const hasFocus = document.hasFocus();
+    if (!hasFocus) {
+      if (!isTop) return;
+      if (document.activeElement && document.activeElement.tagName === "IFRAME") return;
+    }
+
+    const targetSnippet = allSnippets.find((s) => s.id === snippetId);
+    if (!targetSnippet) return;
+    const capturedContext = captureCurrentEditableContext();
+    await executeSnippetFromExternal(targetSnippet, capturedContext);
+  }
+
+  async function handleCommandPaletteRequest() {
+    if (modalOpen) return;
+    if (paletteOpen) {
+      if (Date.now() - paletteOpenedAt > 300 && typeof activePaletteClose === "function") {
+        activePaletteClose();
+      }
+      return;
+    }
+
+    // In all_frames mode, only the focused frame (or top frame when no child iframe is focused) should open
+    const isTop = window === window.top;
+    const hasFocus = document.hasFocus();
+    if (!hasFocus) {
+      if (!isTop) return;
+      if (document.activeElement && document.activeElement.tagName === "IFRAME") return;
+    }
+
+    const capturedContext = captureCurrentEditableContext();
+    const chosenSnippet = await openCommandPalette(capturedContext);
+    if (!chosenSnippet) {
+      if (capturedContext && capturedContext.element && capturedContext.element.isConnected) {
+        capturedContext.element.focus({ preventScroll: false });
+      }
+      return;
+    }
+
+    await executeSnippetFromExternal(chosenSnippet, capturedContext);
+  }
+
+  async function handleExpansion(context) {
+    const now = new Date();
+    const resolvedTemplate = resolveNestedSnippets(context.snippet.body, context.snippet.trigger);
+    const clipboardText = CLIPBOARD_TOKEN_REGEX.test(resolvedTemplate)
+      ? await readClipboardText()
+      : "";
+    const fields = extractPromptFields(resolvedTemplate);
+    let valuesMap = {};
+
+    if (fields.length > 0) {
+      const userValues = await openPromptModal(
+        context.snippet,
+        resolvedTemplate,
+        fields,
+        now,
+        clipboardText
+      );
+      if (userValues === null) {
+        context.element.focus({ preventScroll: false });
+        return;
+      }
+      valuesMap = userValues;
+    }
+
+    const expanded = finalizeExpansion(resolvedTemplate, valuesMap, now, clipboardText);
+
+    if (context.kind === "input") {
+      applyInputReplacement(context, expanded.text, expanded.cursorOffset);
+    } else {
+      applyContentEditableReplacement(context, expanded);
+    }
+  }
+
+  function onInputEvent(event) {
+    if (isExpanding) return;
+    lastExpansion = null;
+    if (!settings.enabled || modalOpen || paletteOpen) return;
+    if (isCurrentSiteDisabled()) return;
+    if (event.isComposing) return;
+
+    // Ignore deletions so backspacing into a shortcut doesn't re-trigger expansion
+    if (event.inputType && event.inputType.startsWith("delete")) return;
+
+    const target = getEditableTarget(event.target);
+    if (!target) return;
+
+    const matchContext =
+      target.kind === "input"
+        ? captureInputMatch(target.element)
+        : captureContentEditableMatch(target.element);
+
+    if (!matchContext) return;
+    handleExpansion(matchContext);
+  }
+
+  function onGlobalKeyDown(event) {
+    if (isExpanding || modalOpen) return;
+
+    // Fallback shortcut for Command Palette: Alt+Shift+E
+    if (
+      event.altKey &&
+      event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      (event.code === "KeyE" || event.key.toLowerCase() === "e")
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      handleCommandPaletteRequest();
+      return;
+    }
+
+    if (paletteOpen) return;
+
+    if (
+      event.key === "Backspace" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.isComposing
+    ) {
+      if (tryUndoLastExpansion(event)) return;
+    }
+
+    // Any navigation or non-modifier key clears the instant-undo window
+    if (
+      lastExpansion &&
+      !["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)
+    ) {
+      lastExpansion = null;
+    }
+  }
+
+  function onGlobalMouseDown() {
+    if (lastExpansion) {
+      lastExpansion = null;
+    }
+  }
+
+  function attachListeners() {
+    document.addEventListener("input", onInputEvent, true);
+    document.addEventListener("keydown", onGlobalKeyDown, true);
+    document.addEventListener("mousedown", onGlobalMouseDown, true);
+  }
+
+  init();
+})();
