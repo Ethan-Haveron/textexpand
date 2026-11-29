@@ -167,6 +167,20 @@
     toast: document.getElementById("toast")
   };
 
+  // Show the palette shortcut the user actually has (it can be changed at
+  // chrome://extensions/shortcuts), instead of always saying Alt+Shift+E.
+  function syncPaletteShortcutLabels() {
+    if (typeof chrome === "undefined" || !chrome.commands || !chrome.commands.getAll) return;
+    chrome.commands.getAll((commands) => {
+      if (chrome.runtime.lastError || !Array.isArray(commands)) return;
+      const cmd = commands.find((c) => c.name === "open-command-palette");
+      const label = cmd && cmd.shortcut ? cmd.shortcut : "no shortcut set";
+      document.querySelectorAll(".js-palette-key").forEach((el) => {
+        el.textContent = label;
+      });
+    });
+  }
+
   function showToast(message) {
     els.toast.textContent = message;
     els.toast.classList.add("visible");
@@ -199,16 +213,29 @@
     });
   }
 
+  // chrome.storage.sync rejects writes over its size limits. Tell the user
+  // instead of failing silently, and re-throw so callers stop (the editor
+  // keeps the unsaved edits and stays marked as changed).
+  function reportSaveError(err) {
+    const msg = String((err && err.message) || err || "");
+    showToast(
+      /quota/i.test(msg)
+        ? "Couldn't save: storage is full. Shorten or delete some shortcuts, or export a backup."
+        : "Couldn't save your changes. Please try again."
+    );
+    throw err;
+  }
+
   function saveSnippets() {
     if (hasChromeStorage) {
-      return chrome.storage.sync.set({ snippets });
+      return chrome.storage.sync.set({ snippets }).catch(reportSaveError);
     }
     return Promise.resolve();
   }
 
   function saveSettings() {
     if (hasChromeStorage) {
-      return chrome.storage.sync.set({ settings });
+      return chrome.storage.sync.set({ settings }).catch(reportSaveError);
     }
     return Promise.resolve();
   }
@@ -248,6 +275,9 @@
         }
       });
     }
+
+    syncPaletteShortcutLabels();
+    window.addEventListener("focus", syncPaletteShortcutLabels);
 
     // Opened from the command palette's "Create shortcut" button: #new or #new?name=…
     const newMatch = /^#new(?:\?name=(.*))?$/.exec(window.location.hash || "");

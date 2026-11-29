@@ -3009,6 +3009,8 @@
       activePaletteClose = cancel;
 
       function onKeyDown(e) {
+        // Don't act on keys that confirm an IME composition (Japanese, Chinese, Korean input)
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
