@@ -2,17 +2,16 @@
   "manifest_version": 3,
   "name": "QuickExpand — Text Expander",
   "version": "1.0.0",
-  "description": "Expand shortcut triggers into snippets across inputs and contenteditable areas, with dynamic variables and prompt popups.",
+  "description": "Type a short trigger to expand it into full text anywhere you type, with fill-in fields, dates and a command palette.",
   "permissions": [
     "storage",
-    "clipboardRead",
-    "activeTab"
+    "clipboardRead"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "QuickExpand — Open Snippet Manager"
+    "default_title": "QuickExpand — Manage shortcuts"
   },
   "commands": {
     "open-command-palette": {
@@ -20,7 +19,7 @@
         "default": "Alt+Shift+E",
         "mac": "Alt+Shift+E"
       },
-      "description": "Open QuickExpand snippet palette"
+      "description": "Open the QuickExpand command palette"
     }
   },
   "options_ui": {

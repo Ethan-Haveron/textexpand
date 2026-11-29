@@ -1537,7 +1537,7 @@
       dialog.className = "qe-dialog";
       dialog.setAttribute("role", "dialog");
       dialog.setAttribute("aria-modal", "true");
-      dialog.setAttribute("aria-label", snippet.label || "Fill snippet variables");
+      dialog.setAttribute("aria-label", snippet.label || "Fill in shortcut fields");
 
       const header = document.createElement("div");
       header.className = "qe-header";
@@ -1546,7 +1546,7 @@
       titleGroup.className = "qe-title-group";
       const title = document.createElement("h2");
       title.className = "qe-title";
-      title.textContent = snippet.label || "Expand Snippet";
+      title.textContent = snippet.label || "Fill in shortcut";
       const subtitle = document.createElement("p");
       subtitle.className = "qe-subtitle";
       subtitle.textContent =
@@ -2128,7 +2128,7 @@
       showPageToast(
         record.originalTrigger
           ? `Undid expansion — restored ${record.originalTrigger}`
-          : "Undid snippet insertion"
+          : "Undid shortcut"
       );
       return true;
     }
@@ -2192,7 +2192,7 @@
         showPageToast(
           record.originalTrigger
             ? `Undid expansion — restored ${record.originalTrigger}`
-            : "Undid snippet insertion"
+            : "Undid shortcut"
         );
       }
       return undone;
