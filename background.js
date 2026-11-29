@@ -147,3 +147,17 @@ chrome.commands.onCommand.addListener(async (command) => {
     // Ignore tab query errors
   }
 });
+
+// The command palette (content script) can't open extension pages itself,
+// so it asks here. "#new" (optionally "#new?name=…") opens a blank shortcut.
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!msg || msg.type !== "OPEN_OPTIONS") return;
+  const hash = typeof msg.hash === "string" && msg.hash.startsWith("#") ? msg.hash : "";
+  if (!hash) {
+    chrome.runtime.openOptionsPage();
+    return;
+  }
+  chrome.tabs.create({ url: chrome.runtime.getURL("options.html" + hash) }).catch(() => {
+    chrome.runtime.openOptionsPage();
+  });
+});

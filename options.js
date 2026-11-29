@@ -251,7 +251,19 @@
       });
     }
 
-    if (snippets.length > 0) {
+    // Opened from the command palette's "Create shortcut" button: #new or #new?name=…
+    const newMatch = /^#new(?:\?name=(.*))?$/.exec(window.location.hash || "");
+    if (newMatch) {
+      startNewSnippet({ skipDirtyCheck: true });
+      if (newMatch[1]) {
+        try {
+          els.fieldLabel.value = decodeURIComponent(newMatch[1]).slice(0, 80);
+        } catch (_err) {
+          // Ignore malformed names
+        }
+      }
+      history.replaceState(null, "", window.location.pathname);
+    } else if (snippets.length > 0) {
       selectSnippet(snippets[0].id, { skipDirtyCheck: true });
     } else {
       startNewSnippet({ skipDirtyCheck: true });
