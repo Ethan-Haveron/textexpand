@@ -174,9 +174,82 @@
     const delta = (sign === "-" ? -1 : 1) * Number(amount);
     if (unit === "d") d.setDate(d.getDate() + delta);
     else if (unit === "w") d.setDate(d.getDate() + delta * 7);
-    else if (unit === "m") d.setMonth(d.getMonth() + delta);
-    else if (unit === "y") d.setFullYear(d.getFullYear() + delta);
+    else if (unit === "bd") return addBusinessDays(d, delta);
+    else if (unit === "m" || unit === "y") {
+      // Clamp to the last day of the target month (31 Jan + 1 month = 28/29 Feb, not 3 Mar)
+      const months = unit === "m" ? delta : delta * 12;
+      const dayOfMonth = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + months);
+      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(dayOfMonth, lastDay));
+    }
     return d;
+  }
+
+  function addBusinessDays(baseDate, count) {
+    const d = new Date(baseDate.getTime());
+    const step = count < 0 ? -1 : 1;
+    let remaining = Math.abs(count);
+    while (remaining > 0) {
+      d.setDate(d.getDate() + step);
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) remaining -= 1;
+    }
+    return d;
+  }
+
+  // ---- Relative dates: {{day@next-fri}}, {{month@+1m}}, {{date@+3bd}} ----
+  const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  const DATE_SHOW_KINDS = ["date", "iso_date", "day", "daynum", "month", "year", "datetime"];
+
+  function resolveWhen(now, rawWhen) {
+    const when = String(rawWhen || "today").trim().toLowerCase().replace(/\s+/g, "");
+    const m = when.match(/^(?:today|tomorrow|yesterday|next-(sun|mon|tue|wed|thu|fri|sat)|([+-])(\d{1,4})(bd|d|w|m|y))$/);
+    if (!m) return null;
+    const base = new Date(now.getTime());
+    if (when === "today") return base;
+    if (when === "tomorrow") {
+      base.setDate(base.getDate() + 1);
+      return base;
+    }
+    if (when === "yesterday") {
+      base.setDate(base.getDate() - 1);
+      return base;
+    }
+    if (m[1]) {
+      // Always the next occurrence after today, never today itself
+      const target = WEEKDAY_KEYS.indexOf(m[1]);
+      const diff = ((target - base.getDay() + 7) % 7) || 7;
+      base.setDate(base.getDate() + diff);
+      return base;
+    }
+    return applyDateOffset(base, m[2], m[3], m[4]);
+  }
+
+  function formatDateShow(date, show) {
+    switch (show) {
+      case "iso_date":
+        return formatDate(date, "YYYY-MM-DD");
+      case "day":
+        return date.toLocaleDateString(undefined, { weekday: "long" });
+      case "daynum":
+        return String(date.getDate());
+      case "month":
+        return date.toLocaleDateString(undefined, { month: "long" });
+      case "year":
+        return String(date.getFullYear());
+      case "datetime":
+        return `${formatDate(date, settings.dateFormat)} ${formatTime(date, settings.timeFormat)}`;
+      case "date":
+      default:
+        return formatDate(date, settings.dateFormat);
+    }
+  }
+
+  function parseIsoLocalDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
   }
 
   const CLIPBOARD_TOKEN_REGEX = /\{\{\s*clipboard\s*\}\}/i;
@@ -193,10 +266,17 @@
   }
 
   function resolveDynamicVariables(template, now = new Date(), clipboardText = "") {
-    return template.replace(/\{\{\s*([a-zA-Z0-9_+-]+)\s*\}\}/g, (match, rawToken) => {
+    return template.replace(/\{\{\s*([a-zA-Z0-9_+@-]+)\s*\}\}/g, (match, rawToken) => {
       const token = rawToken.toLowerCase();
 
       if (token === "cursor") return match;
+
+      const atIdx = token.indexOf("@");
+      if (atIdx > 0) {
+        const show = token.slice(0, atIdx);
+        const target = DATE_SHOW_KINDS.includes(show) ? resolveWhen(now, token.slice(atIdx + 1)) : null;
+        return target ? formatDateShow(target, show) : match;
+      }
 
       const dateOffsetMatch = token.match(/^date([+-])(\d+)([dwmy])$/);
       if (dateOffsetMatch) {
@@ -223,6 +303,8 @@
           return now.toLocaleDateString(undefined, { month: "long" });
         case "year":
           return String(now.getFullYear());
+        case "daynum":
+          return String(now.getDate());
         case "timestamp":
           return String(Math.floor(now.getTime() / 1000));
         case "clipboard":
@@ -275,7 +357,7 @@
   }
 
   const INTERACTIVE_REGEX =
-    /\{\{\s*(?:(choice|select)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(toggle)(\*)?\s*:\s*([^|}]+?)\s*\|\s*((?:[^{}]|\{\{[^{}]*\}\})+?)|(=)?(name|fill|ask|prompt|note|textarea)(?:\s*:\s*([^|}]+?))?(?:\s*\|\s*([^}]*?))?|(link)(?:\s*:\s*([^|}]+?))?)\s*\}\}/gi;
+    /\{\{\s*(?:(choice|select)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(toggle)(\*)?\s*:\s*([^|}]+?)\s*\|\s*((?:[^{}]|\{\{[^{}]*\}\})+?)|(=)?(name|fill|ask|prompt|note|textarea)(?:\s*:\s*([^|}]+?))?(?:\s*\|\s*([^}]*?))?|(link)(?:\s*:\s*([^|}]+?))?|(pickdate)(?:\s*:\s*([^|}]+?))?(?:\s*\|\s*([^}]*?))?)\s*\}\}/gi;
   const LINK_TOKEN_REGEX =
     /\{\{\s*(?:(link)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(__qe_link__):([^|}]*)\|([^}]*))\s*\}\}|\[([^\]\n]+)\]\(([^)\s]+)\)/gi;
   const BOLD_REGEX = /\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*/;
@@ -419,6 +501,15 @@
     return out;
   }
 
+  // Preview-only: drop {{cursor}} lines (and one adjacent blank line) so the
+  // modal/palette preview doesn't render an empty gap where the caret will land.
+  function stripCursorForPreview(str) {
+    return String(str || "")
+      .replace(/\n[ \t]*\{\{\s*cursor\s*\}\}[ \t]*\n(?=[ \t]*\n)/gi, "")
+      .replace(/^[ \t]*\{\{\s*cursor\s*\}\}[ \t]*(?:\n|$)/gim, "")
+      .replace(/\{\{\s*cursor\s*\}\}/gi, "");
+  }
+
   function renderRichHtmlWithLinks(str, cursorMarkerId) {
     const lines = str.split("\n");
     const blocks = [];
@@ -474,6 +565,7 @@
     let toggleCount = 0;
     let linkCount = 0;
     let choiceCount = 0;
+    let dateCount = 0;
     let match;
     INTERACTIVE_REGEX.lastIndex = 0;
 
@@ -515,6 +607,24 @@
           label,
           blockText,
           defaultChecked,
+          synced: false
+        });
+        continue;
+      }
+
+      if (match[14]) {
+        const label = match[15] ? match[15].trim() : "Date";
+        const defaultWhen = match[16] ? match[16].trim() : "today";
+        const defaultDate = resolveWhen(new Date(), defaultWhen) || new Date();
+        occurrences.push({
+          index: occurrences.length,
+          start,
+          end,
+          key: `__date_${dateCount++}`,
+          kind: "datepick",
+          label: label || "Date",
+          defaultWhen,
+          defaultValue: formatDate(defaultDate, "YYYY-MM-DD"),
           synced: false
         });
         continue;
@@ -591,6 +701,16 @@
             ? Boolean(valuesMap[occ.key])
             : Boolean(occ.defaultChecked);
         out += isChecked ? occ.blockText : "{{__qe_empty_toggle__}}";
+        return;
+      }
+
+      if (occ.kind === "datepick") {
+        const rawVal =
+          valuesMap && typeof valuesMap[occ.key] === "string" && valuesMap[occ.key]
+            ? valuesMap[occ.key]
+            : occ.defaultValue;
+        const picked = parseIsoLocalDate(rawVal);
+        out += picked ? formatDate(picked, settings.dateFormat) : "";
         return;
       }
 
@@ -1031,7 +1151,7 @@
       style.textContent = `
         :host {
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-          color: #0f172a;
+          color: #09090b;
         }
         * {
           box-sizing: border-box;
@@ -1040,8 +1160,7 @@
           position: fixed;
           inset: 0;
           z-index: 2147483647;
-          background: rgba(15, 23, 42, 0.48);
-          backdrop-filter: blur(3px);
+          background: rgba(0, 0, 0, 0.5);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1059,15 +1178,16 @@
           display: flex;
           flex-direction: column;
           background: #ffffff;
-          color: #0f172a;
-          border-radius: 16px;
-          box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.08);
+          color: #09090b;
+          border-radius: 8px;
+          border: 1px solid #e4e4e7;
+          box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
           overflow: hidden;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
         }
         .qe-header {
           padding: 15px 20px 13px;
-          border-bottom: 1px solid #e2e8f0;
+          border-bottom: 1px solid #e4e4e7;
           display: flex;
           align-items: center;
           justify-content: space-between;
@@ -1081,13 +1201,13 @@
           margin: 0;
           font-size: 15px;
           font-weight: 600;
-          color: #0f172a;
+          color: #09090b;
           line-height: 1.3;
         }
         .qe-subtitle {
           margin: 2px 0 0;
           font-size: 12px;
-          color: #64748b;
+          color: #71717a;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -1097,31 +1217,31 @@
           font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
           font-size: 12px;
           font-weight: 600;
-          color: #4f46e5;
-          background: #eef2ff;
-          border: 1px solid #c7d2fe;
+          color: #3f3f46;
+          background: #f4f4f5;
+          border: 1px solid #e4e4e7;
           padding: 3px 9px;
-          border-radius: 7px;
+          border-radius: 6px;
         }
         .qe-body {
           flex: 1 1 auto;
           padding: 20px 22px;
           overflow-y: auto;
-          background: #f8fafc;
+          background: #fafafa;
         }
         .qe-madlibs-card {
           background: #ffffff;
-          border: 1px solid #e2e8f0;
-          border-radius: 12px;
+          border: 1px solid #e4e4e7;
+          border-radius: 8px;
           padding: 18px 20px;
           font-size: 14.5px;
           line-height: 1.85;
-          color: #1e293b;
+          color: #27272a;
           word-break: break-word;
-          box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+          box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
         }
         .qe-madlibs-card a {
-          color: #4f46e5;
+          color: #18181b;
           text-decoration: underline;
         }
         .qe-madlibs-card ul,
@@ -1145,46 +1265,51 @@
         .qe-inline-input {
           appearance: none;
           font: 500 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-          color: #0f172a;
-          background: #eef2ff;
-          border: 1.5px solid #c7d2fe;
-          border-radius: 7px;
+          color: #09090b;
+          background: #f4f4f5;
+          border: 1.5px solid #e4e4e7;
+          border-radius: 6px;
           padding: 2px 8px;
           min-width: 74px;
           max-width: 100%;
           outline: none;
           transition: border-color 120ms, background 120ms, box-shadow 120ms;
         }
+        .qe-madlibs-card strong .qe-inline-input,
+        .qe-madlibs-card strong .qe-inline-select,
+        .qe-madlibs-card strong .qe-inline-link-input {
+          font-weight: 700;
+        }
         .qe-inline-input::placeholder {
-          color: #6366f1;
+          color: #71717a;
           opacity: 0.72;
           font-weight: 500;
         }
         .qe-inline-input:hover {
-          border-color: #818cf8;
-          background: #e0e7ff;
+          border-color: #a1a1aa;
+          background: #f4f4f5;
         }
         .qe-inline-input:focus {
           background: #ffffff;
-          border-color: #4f46e5;
-          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+          border-color: #a1a1aa;
+          box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.5);
         }
         .qe-inline-input.is-filled {
-          background: #f8fafc;
-          border-color: #cbd5e1;
+          background: #fafafa;
+          border-color: #d4d4d8;
         }
         .qe-inline-input.is-filled:focus {
           background: #ffffff;
-          border-color: #4f46e5;
+          border-color: #a1a1aa;
         }
         .qe-inline-input.is-synced {
           border-style: dashed;
-          border-color: #818cf8;
+          border-color: #a1a1aa;
           padding-right: 20px;
         }
         .qe-inline-input.is-synced:focus {
           border-style: solid;
-          border-color: #4f46e5;
+          border-color: #a1a1aa;
         }
         .qe-sync-dot {
           position: absolute;
@@ -1192,7 +1317,7 @@
           top: 50%;
           transform: translateY(-50%);
           font-size: 10px;
-          color: #6366f1;
+          color: #71717a;
           pointer-events: none;
           user-select: none;
           line-height: 1;
@@ -1204,33 +1329,39 @@
           min-height: 70px;
           resize: vertical;
           font: 400 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-          color: #0f172a;
-          background: #eef2ff;
-          border: 1.5px solid #c7d2fe;
-          border-radius: 9px;
+          color: #09090b;
+          background: #f4f4f5;
+          border: 1.5px solid #e4e4e7;
+          border-radius: 6px;
           padding: 8px 11px;
           outline: none;
           transition: border-color 120ms, background 120ms, box-shadow 120ms;
         }
         .qe-inline-textarea::placeholder {
-          color: #6366f1;
+          color: #71717a;
           opacity: 0.72;
         }
         .qe-inline-textarea.is-filled {
-          background: #f8fafc;
-          border-color: #cbd5e1;
+          background: #fafafa;
+          border-color: #d4d4d8;
         }
         .qe-inline-textarea:focus {
           background: #ffffff;
-          border-color: #4f46e5;
-          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+          border-color: #a1a1aa;
+          box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.5);
+        }
+        .qe-inline-date {
+          width: auto;
+          min-width: 150px;
+          padding-right: 8px;
+          cursor: pointer;
         }
         .qe-inline-select {
           font: 500 13.5px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-          color: #3730a3;
-          background: #eef2ff;
-          border: 1.5px solid #c7d2fe;
-          border-radius: 7px;
+          color: #18181b;
+          background: #f4f4f5;
+          border: 1.5px solid #e4e4e7;
+          border-radius: 6px;
           padding: 2px 24px 2px 8px;
           margin: 0 1px;
           outline: none;
@@ -1238,13 +1369,13 @@
           transition: border-color 120ms, box-shadow 120ms, background 120ms;
         }
         .qe-inline-select:hover {
-          background: #e0e7ff;
-          border-color: #818cf8;
+          background: #f4f4f5;
+          border-color: #a1a1aa;
         }
         .qe-inline-select:focus {
           background: #ffffff;
-          border-color: #4f46e5;
-          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+          border-color: #a1a1aa;
+          box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.5);
         }
         .qe-inline-toggle {
           display: inline-flex;
@@ -1252,9 +1383,9 @@
           gap: 7px;
           padding: 3px 9px;
           margin: 2px 0;
-          border-radius: 8px;
-          border: 1px solid #cbd5e1;
-          background: #f8fafc;
+          border-radius: 6px;
+          border: 1px solid #d4d4d8;
+          background: #fafafa;
           cursor: pointer;
           user-select: none;
           transition: border-color 120ms, background 120ms, opacity 120ms;
@@ -1262,35 +1393,35 @@
           max-width: 100%;
         }
         .qe-inline-toggle:hover {
-          border-color: #818cf8;
+          border-color: #a1a1aa;
         }
         .qe-inline-toggle.is-checked {
-          background: #eef2ff;
-          border-color: #c7d2fe;
+          background: #f4f4f5;
+          border-color: #e4e4e7;
         }
         .qe-inline-toggle input[type="checkbox"] {
           margin: 0;
           width: 14px;
           height: 14px;
-          accent-color: #4f46e5;
+          accent-color: #18181b;
           cursor: pointer;
           flex-shrink: 0;
           align-self: center;
         }
         .qe-inline-toggle-label {
           font-size: 11px;
-          font-weight: 700;
+          font-weight: 600;
           text-transform: uppercase;
           letter-spacing: 0.03em;
-          color: #4f46e5;
+          color: #3f3f46;
           flex-shrink: 0;
         }
         .qe-inline-toggle-text {
           font-size: 13.5px;
-          color: #1e293b;
+          color: #27272a;
         }
         .qe-inline-toggle:not(.is-checked) .qe-inline-toggle-text {
-          color: #94a3b8;
+          color: #a1a1aa;
           text-decoration: line-through;
         }
         .qe-inline-link-pill {
@@ -1300,9 +1431,9 @@
           gap: 5px;
           padding: 3px 7px;
           margin: 0 2px;
-          border-radius: 8px;
-          background: #f0f9ff;
-          border: 1.5px solid #bae6fd;
+          border-radius: 6px;
+          background: #fafafa;
+          border: 1.5px solid #e4e4e7;
           vertical-align: baseline;
         }
         .qe-inline-link-icon {
@@ -1312,10 +1443,10 @@
         }
         .qe-inline-link-input {
           font: 500 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-          color: #0f172a;
+          color: #09090b;
           background: #ffffff;
-          border: 1px solid #cbd5e1;
-          border-radius: 5px;
+          border: 1px solid #d4d4d8;
+          border-radius: 4px;
           padding: 2px 6px;
           min-width: 88px;
           outline: none;
@@ -1339,11 +1470,11 @@
           justify-content: space-between;
           gap: 10px;
           font-size: 11.5px;
-          color: #64748b;
+          color: #71717a;
         }
         .qe-footer {
           padding: 12px 20px;
-          border-top: 1px solid #e2e8f0;
+          border-top: 1px solid #e4e4e7;
           background: #ffffff;
           display: flex;
           align-items: center;
@@ -1352,16 +1483,16 @@
         }
         .qe-hint {
           font-size: 11.5px;
-          color: #64748b;
+          color: #71717a;
         }
         .qe-kbd {
           font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
           font-size: 10.5px;
-          background: #f1f5f9;
-          border: 1px solid #cbd5e1;
+          background: #f4f4f5;
+          border: 1px solid #d4d4d8;
           border-radius: 4px;
           padding: 1px 5px;
-          color: #334155;
+          color: #3f3f46;
         }
         .qe-actions {
           display: flex;
@@ -1370,7 +1501,7 @@
         .qe-btn {
           appearance: none;
           border: none;
-          border-radius: 8px;
+          border-radius: 6px;
           padding: 8px 15px;
           font-size: 13px;
           font-weight: 600;
@@ -1380,18 +1511,18 @@
         }
         .qe-btn-cancel {
           background: #ffffff;
-          color: #334155;
-          border: 1px solid #cbd5e1;
+          color: #3f3f46;
+          border: 1px solid #d4d4d8;
         }
         .qe-btn-cancel:hover {
-          background: #f1f5f9;
+          background: #f4f4f5;
         }
         .qe-btn-submit {
-          background: #4f46e5;
-          color: #ffffff;
+          background: #18181b;
+          color: #fafafa;
         }
         .qe-btn-submit:hover {
-          background: #4338ca;
+          background: #27272a;
         }
       `;
 
@@ -1444,10 +1575,7 @@
       });
       tokenized += resolvedTemplate.slice(cursor);
 
-      const withDynamic = resolveDynamicVariables(tokenized, now, clipboardText).replace(
-        /\{\{\s*cursor\s*\}\}/gi,
-        ""
-      );
+      const withDynamic = stripCursorForPreview(resolveDynamicVariables(tokenized, now, clipboardText));
       const renderedHtml = renderRichHtmlWithLinks(withDynamic, null).replace(
         /\uE000QESLOT(\d+)\uE001/g,
         '<span class="qe-inline-slot" data-qe-slot="$1"></span>'
@@ -1529,6 +1657,31 @@
           toggleWrap.append(checkbox, lblSpan, textSpan);
           slot.replaceWith(toggleWrap);
           inputElements.push(checkbox);
+          return;
+        }
+
+        if (field.kind === "datepick") {
+          valuesMap[field.key] = field.defaultValue;
+          const dateInput = document.createElement("input");
+          dateInput.type = "date";
+          dateInput.className = "qe-inline-input qe-inline-date is-filled";
+          dateInput.value = field.defaultValue;
+          dateInput.title = field.label;
+          dateInput.setAttribute("aria-label", field.label);
+          const onDateChange = () => {
+            valuesMap[field.key] = dateInput.value;
+            dateInput.classList.toggle("is-filled", Boolean(dateInput.value));
+          };
+          dateInput.addEventListener("input", onDateChange);
+          dateInput.addEventListener("change", onDateChange);
+          dateInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+          slot.replaceWith(dateInput);
+          inputElements.push(dateInput);
           return;
         }
 
@@ -1834,11 +1987,11 @@
         font-size: 12.5px;
         font-weight: 500;
         color: #ffffff;
-        background: rgba(15, 23, 42, 0.94);
+        background: #09090b;
         border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 9px;
+        border-radius: 6px;
         padding: 9px 14px;
-        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
         display: inline-flex;
         align-items: center;
         gap: 8px;
@@ -1848,7 +2001,7 @@
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: #818cf8;
+        background: #a1a1aa;
         flex-shrink: 0;
       }
       @keyframes qeToastIn {
@@ -2137,6 +2290,8 @@
       } else if (occ.kind === "toggle") {
         pillText = `${occ.defaultChecked ? "☑" : "☐"} ${occ.label}`;
         pillClass += " qe-pv-pill-toggle";
+      } else if (occ.kind === "datepick") {
+        pillText = `📅 ${occ.label}`;
       } else if (occ.kind === "link") {
         pillText = `🔗 ${occ.label}`;
         pillClass += " qe-pv-pill-link";
@@ -2150,10 +2305,7 @@
     });
     tokenized += resolved.slice(cursor);
 
-    const withDynamic = resolveDynamicVariables(tokenized, new Date(), "[Clipboard]").replace(
-      /\{\{\s*cursor\s*\}\}/gi,
-      ""
-    );
+    const withDynamic = stripCursorForPreview(resolveDynamicVariables(tokenized, new Date(), "[Clipboard]"));
     return renderRichHtmlWithLinks(withDynamic, null).replace(
       /\uE000QEPV(\d+)\uE001/g,
       (_m, idxStr) => pillHtmls[Number(idxStr)] || ""
@@ -2194,8 +2346,7 @@
         .qe-backdrop {
           position: fixed;
           inset: 0;
-          background: rgba(15, 23, 42, 0.44);
-          backdrop-filter: blur(2.5px);
+          background: rgba(0, 0, 0, 0.5);
           display: flex;
           align-items: flex-start;
           justify-content: center;
@@ -2210,9 +2361,10 @@
           width: 100%;
           max-width: 780px;
           background: #ffffff;
-          color: #0f172a;
-          border-radius: 15px;
-          box-shadow: 0 24px 64px rgba(15, 23, 42, 0.30), 0 0 0 1px rgba(15, 23, 42, 0.08);
+          color: #09090b;
+          border-radius: 8px;
+          border: 1px solid #e4e4e7;
+          box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
           overflow: hidden;
           display: flex;
           flex-direction: column;
@@ -2223,11 +2375,11 @@
           align-items: center;
           gap: 10px;
           padding: 13px 16px;
-          border-bottom: 1px solid #e2e8f0;
+          border-bottom: 1px solid #e4e4e7;
           background: #ffffff;
         }
         .qe-search-icon {
-          color: #64748b;
+          color: #71717a;
           font-size: 16px;
           line-height: 1;
           user-select: none;
@@ -2237,20 +2389,21 @@
           border: none;
           outline: none;
           font-size: 14.5px;
-          color: #0f172a;
+          color: #09090b;
           background: transparent;
         }
         .qe-search-input::placeholder {
-          color: #94a3b8;
+          color: #a1a1aa;
         }
         .qe-mode-pill {
           font-size: 11px;
           font-weight: 600;
           padding: 3px 9px;
-          border-radius: 999px;
-          background: #eef2ff;
-          color: #4338ca;
+          border-radius: 6px;
+          background: #f4f4f5;
+          color: #3f3f46;
           white-space: nowrap;
+          border: 1px solid #e4e4e7;
         }
         .qe-split {
           display: grid;
@@ -2270,7 +2423,7 @@
         .qe-results {
           overflow-y: auto;
           padding: 6px;
-          border-right: 1px solid #e2e8f0;
+          border-right: 1px solid #e4e4e7;
           background: #ffffff;
         }
         .qe-row {
@@ -2278,7 +2431,7 @@
           text-align: left;
           background: transparent;
           border: 1px solid transparent;
-          border-radius: 9px;
+          border-radius: 6px;
           padding: 9px 11px;
           cursor: pointer;
           display: flex;
@@ -2288,11 +2441,11 @@
         }
         .qe-row:hover,
         .qe-row.active {
-          background: #f1f5f9;
+          background: #f4f4f5;
         }
         .qe-row.active {
-          border-color: #c7d2fe;
-          background: #eef2ff;
+          border-color: #e4e4e7;
+          background: #f4f4f5;
         }
         .qe-row-top {
           display: flex;
@@ -2309,7 +2462,7 @@
         .qe-row-label {
           font-size: 13.5px;
           font-weight: 600;
-          color: #0f172a;
+          color: #09090b;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -2317,33 +2470,33 @@
         .qe-row-folder {
           font-size: 10px;
           font-weight: 600;
-          color: #475569;
-          background: #e2e8f0;
+          color: #52525b;
+          background: #e4e4e7;
           padding: 1px 6px;
-          border-radius: 5px;
+          border-radius: 4px;
           flex-shrink: 0;
         }
         .qe-row.active .qe-row-folder {
-          background: #dbeafe;
-          color: #1e40af;
+          background: #e4e4e7;
+          color: #3f3f46;
         }
         .qe-row-trigger {
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: 11px;
           font-weight: 600;
-          color: #4f46e5;
-          background: #eef2ff;
+          color: #18181b;
+          background: #f4f4f5;
           padding: 2px 7px;
           border-radius: 6px;
           flex-shrink: 0;
         }
         .qe-row.active .qe-row-trigger {
-          background: #4f46e5;
+          background: #18181b;
           color: #ffffff;
         }
         .qe-row-preview {
           font-size: 12px;
-          color: #64748b;
+          color: #71717a;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -2351,12 +2504,12 @@
         .qe-preview-pane {
           display: flex;
           flex-direction: column;
-          background: #f8fafc;
+          background: #fafafa;
           overflow: hidden;
         }
         .qe-pv-header {
           padding: 12px 16px 10px;
-          border-bottom: 1px solid #e2e8f0;
+          border-bottom: 1px solid #e4e4e7;
           background: #ffffff;
         }
         .qe-pv-title-row {
@@ -2368,7 +2521,7 @@
         .qe-pv-title {
           font-size: 13.5px;
           font-weight: 600;
-          color: #0f172a;
+          color: #09090b;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
@@ -2376,7 +2529,7 @@
         .qe-pv-desc {
           margin-top: 3px;
           font-size: 12px;
-          color: #64748b;
+          color: #71717a;
           line-height: 1.4;
         }
         .qe-pv-body {
@@ -2385,11 +2538,11 @@
           overflow-y: auto;
           font-size: 13.5px;
           line-height: 1.6;
-          color: #1e293b;
+          color: #27272a;
           word-break: break-word;
         }
         .qe-pv-body a {
-          color: #4f46e5;
+          color: #18181b;
           text-decoration: underline;
         }
         .qe-pv-body ul,
@@ -2405,38 +2558,38 @@
           align-items: center;
           padding: 0 7px;
           margin: 0 1px;
-          border-radius: 5px;
+          border-radius: 4px;
           font-size: 12px;
           font-weight: 600;
-          background: #eef2ff;
-          color: #4338ca;
-          border: 1px solid #c7d2fe;
+          background: #f4f4f5;
+          color: #27272a;
+          border: 1px solid #e4e4e7;
           line-height: 1.5;
         }
         .qe-pv-pill-sync {
           border-style: dashed;
         }
         .qe-pv-pill-choice {
-          background: #f5f3ff;
-          color: #6d28d9;
-          border-color: #ddd6fe;
+          background: #fafafa;
+          color: #3f3f46;
+          border-color: #e4e4e7;
         }
         .qe-pv-pill-toggle {
-          background: #ecfdf5;
+          background: #fafafa;
           color: #047857;
-          border-color: #a7f3d0;
+          border-color: #e4e4e7;
         }
         .qe-pv-pill-link {
-          background: #f0f9ff;
+          background: #fafafa;
           color: #0369a1;
-          border-color: #bae6fd;
+          border-color: #e4e4e7;
         }
         .qe-pv-empty {
           height: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
-          color: #94a3b8;
+          color: #a1a1aa;
           font-size: 12.5px;
           padding: 20px;
           text-align: center;
@@ -2445,26 +2598,26 @@
           padding: 28px 16px;
           text-align: center;
           font-size: 13px;
-          color: #64748b;
+          color: #71717a;
         }
         .qe-footer {
           padding: 9px 14px;
-          border-top: 1px solid #e2e8f0;
+          border-top: 1px solid #e4e4e7;
           background: #ffffff;
           display: flex;
           align-items: center;
           justify-content: space-between;
           font-size: 11.5px;
-          color: #64748b;
+          color: #71717a;
         }
         .qe-kbd {
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: 10.5px;
-          background: #f8fafc;
-          border: 1px solid #cbd5e1;
+          background: #fafafa;
+          border: 1px solid #d4d4d8;
           border-radius: 4px;
           padding: 1px 5px;
-          color: #334155;
+          color: #3f3f46;
         }
       `;
 
@@ -2580,7 +2733,7 @@
 
         const pvBody = document.createElement("div");
         pvBody.className = "qe-pv-body";
-        pvBody.innerHTML = renderPalettePreviewHtml(active) || '<span style="color:#94a3b8">(empty snippet)</span>';
+        pvBody.innerHTML = renderPalettePreviewHtml(active) || '<span style="color:#a1a1aa">(empty snippet)</span>';
 
         previewPane.append(pvHeader, pvBody);
       }
