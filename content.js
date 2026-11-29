@@ -419,6 +419,15 @@
     return out;
   }
 
+  // Preview-only: drop {{cursor}} lines (and one adjacent blank line) so the
+  // modal/palette preview doesn't render an empty gap where the caret will land.
+  function stripCursorForPreview(str) {
+    return String(str || "")
+      .replace(/\n[ \t]*\{\{\s*cursor\s*\}\}[ \t]*\n(?=[ \t]*\n)/gi, "")
+      .replace(/^[ \t]*\{\{\s*cursor\s*\}\}[ \t]*(?:\n|$)/gim, "")
+      .replace(/\{\{\s*cursor\s*\}\}/gi, "");
+  }
+
   function renderRichHtmlWithLinks(str, cursorMarkerId) {
     const lines = str.split("\n");
     const blocks = [];
@@ -1155,6 +1164,11 @@
           outline: none;
           transition: border-color 120ms, background 120ms, box-shadow 120ms;
         }
+        .qe-madlibs-card strong .qe-inline-input,
+        .qe-madlibs-card strong .qe-inline-select,
+        .qe-madlibs-card strong .qe-inline-link-input {
+          font-weight: 700;
+        }
         .qe-inline-input::placeholder {
           color: #71717a;
           opacity: 0.72;
@@ -1444,10 +1458,7 @@
       });
       tokenized += resolvedTemplate.slice(cursor);
 
-      const withDynamic = resolveDynamicVariables(tokenized, now, clipboardText).replace(
-        /\{\{\s*cursor\s*\}\}/gi,
-        ""
-      );
+      const withDynamic = stripCursorForPreview(resolveDynamicVariables(tokenized, now, clipboardText));
       const renderedHtml = renderRichHtmlWithLinks(withDynamic, null).replace(
         /\uE000QESLOT(\d+)\uE001/g,
         '<span class="qe-inline-slot" data-qe-slot="$1"></span>'
@@ -2150,10 +2161,7 @@
     });
     tokenized += resolved.slice(cursor);
 
-    const withDynamic = resolveDynamicVariables(tokenized, new Date(), "[Clipboard]").replace(
-      /\{\{\s*cursor\s*\}\}/gi,
-      ""
-    );
+    const withDynamic = stripCursorForPreview(resolveDynamicVariables(tokenized, new Date(), "[Clipboard]"));
     return renderRichHtmlWithLinks(withDynamic, null).replace(
       /\uE000QEPV(\d+)\uE001/g,
       (_m, idxStr) => pillHtmls[Number(idxStr)] || ""
