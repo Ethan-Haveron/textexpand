@@ -2227,17 +2227,18 @@
                 <button type="button" class="chip" data-open-field="choice">Multiple choice<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-open-field="toggle">Optional block<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-open-field="link">Link prompt<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-field="datepick">Date picker<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
               </div>
             </section>
             <section class="insert-section">
-              <h3 class="insert-section-title">Date &amp; time<span class="info-dot" title="Filled in automatically when the shortcut expands"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
+              <h3 class="insert-section-title">Date &amp; time<span class="info-dot" title="Filled in automatically when the shortcut expands. Click Date, Day, Month or Year to choose which day (e.g. next Friday)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
               <div class="chip-row">
-                <button type="button" class="chip" data-insert-token="{{date}}">Date<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-date="date">Date<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-insert-token="{{time}}">Time<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
-                <button type="button" class="chip" data-insert-token="{{datetime}}">Date &amp; time<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
-                <button type="button" class="chip" data-insert-token="{{day}}">Day<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
-                <button type="button" class="chip" data-insert-token="{{month}}">Month<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
-                <button type="button" class="chip" data-insert-token="{{year}}">Year<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-date="datetime">Date &amp; time<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-date="day">Day<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-date="month">Month<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-date="year">Year<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-insert-token="{{date+7d}}">In 7 days<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
               </div>
             </section>
@@ -2419,6 +2420,7 @@
             <button type="button" class="field-type-btn" data-field-type="choice">Dropdown</button>
             <button type="button" class="field-type-btn" data-field-type="toggle">Toggle Block</button>
             <button type="button" class="field-type-btn" data-field-type="link">Link Prompt</button>
+            <button type="button" class="field-type-btn" data-field-type="datepick">Date Picker</button>
           </div>
         </div>
 
@@ -2447,6 +2449,27 @@
           <span>Checked by default when expanding</span>
         </label>
 
+        <div class="field-stack" id="fm-row-date-default" style="display:none;">
+          <label for="fm-date-default">Date selected by default</label>
+          <select id="fm-date-default" class="select">
+            <option value="today">Today</option>
+            <option value="tomorrow">Tomorrow</option>
+            <option value="next-mon">Next Monday</option>
+            <option value="next-tue">Next Tuesday</option>
+            <option value="next-wed">Next Wednesday</option>
+            <option value="next-thu">Next Thursday</option>
+            <option value="next-fri">Next Friday</option>
+            <option value="next-sat">Next Saturday</option>
+            <option value="next-sun">Next Sunday</option>
+            <option value="+3bd">In 3 business days</option>
+            <option value="+5bd">In 5 business days</option>
+            <option value="+1w">In 1 week</option>
+            <option value="+2w">In 2 weeks</option>
+            <option value="+1m">In 1 month</option>
+          </select>
+          <span class="help-hint">You pick the actual date from a calendar each time the shortcut expands.</span>
+        </div>
+
         <label class="checkbox-inline" id="fm-row-sync">
           <input type="checkbox" id="fm-sync" />
           <span>Sync with other fields of the same name (<code>=</code>)</span>
@@ -2455,6 +2478,77 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="field-modal-cancel">Cancel</button>
         <button type="button" class="btn btn-primary" id="field-modal-submit">Insert Field</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Date Options Modal (Show + When) -->
+  <div class="modal-backdrop" id="date-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="date-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="date-modal-title">Insert date</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="date-modal-close" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-stack">
+          <label for="dm-show">Show</label>
+          <select id="dm-show" class="select">
+            <option value="date">Full date</option>
+            <option value="day">Day name (e.g. Friday)</option>
+            <option value="daynum">Day number (e.g. 4)</option>
+            <option value="month">Month (e.g. December)</option>
+            <option value="year">Year</option>
+            <option value="datetime">Date &amp; time</option>
+          </select>
+        </div>
+        <div class="field-stack">
+          <label for="dm-when">When</label>
+          <select id="dm-when" class="select">
+            <option value="today">Today</option>
+            <option value="tomorrow">Tomorrow</option>
+            <option value="yesterday">Yesterday</option>
+            <optgroup label="Next weekday">
+              <option value="next-mon">Next Monday</option>
+              <option value="next-tue">Next Tuesday</option>
+              <option value="next-wed">Next Wednesday</option>
+              <option value="next-thu">Next Thursday</option>
+              <option value="next-fri">Next Friday</option>
+              <option value="next-sat">Next Saturday</option>
+              <option value="next-sun">Next Sunday</option>
+            </optgroup>
+            <optgroup label="From today">
+              <option value="+3bd">In 3 business days</option>
+              <option value="+5bd">In 5 business days</option>
+              <option value="+1w">In 1 week</option>
+              <option value="+2w">In 2 weeks</option>
+              <option value="+1m">Next month</option>
+              <option value="+1y">Next year</option>
+            </optgroup>
+            <option value="custom">Custom…</option>
+          </select>
+        </div>
+        <div class="field-stack" id="dm-row-custom" style="display:none;">
+          <label for="dm-custom-amount">Custom</label>
+          <div style="display:flex;gap:8px;">
+            <input type="number" id="dm-custom-amount" class="input" min="1" max="999" value="1" style="width:84px;flex:none;" />
+            <select id="dm-custom-unit" class="select">
+              <option value="d">days</option>
+              <option value="bd">business days</option>
+              <option value="w">weeks</option>
+              <option value="m">months</option>
+              <option value="y">years</option>
+            </select>
+            <select id="dm-custom-dir" class="select">
+              <option value="+">from now</option>
+              <option value="-">ago</option>
+            </select>
+          </div>
+        </div>
+        <p class="help-hint" id="dm-preview" style="margin:0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="date-modal-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="date-modal-submit">Insert</button>
       </div>
     </div>
   </div>
