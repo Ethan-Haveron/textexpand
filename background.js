@@ -40,11 +40,11 @@ const DEFAULT_SNIPPETS = [
   {
     id: "snip-meet",
     label: "Meeting Follow-up",
-    description: "Post-call recap with action items and optional calendar note",
+    description: "Post-call recap with action items",
     folder: "Templates",
     trigger: "/meet",
     body:
-      "Hi {{=fill:Name|there}},\n\nThanks for chatting about **{{fill:Topic|our project}}** on {{day}}. Let's reconnect by {{date+7d}} to review next steps:\n- {{fill:Next step 1|Share updated timeline}}\n- {{fill:Next step 2|Confirm next milestone}}\n\n{{toggle*:Include calendar note|Feel free to pick any open slot on my calendar: {{clipboard}}}}\n\n{{cursor}}\n\nTalk soon, {{=fill:Name|there}}!\nBest,\nAlex",
+      "Hi {{=fill:Name|there}},\n\nThanks for chatting about **{{fill:Topic|our project}}** on {{day}}. Let's reconnect by {{date+7d}} to review next steps:\n- {{fill:Next step 1|Share updated timeline}}\n- {{fill:Next step 2|Confirm next milestone}}\n\n{{cursor}}\n\nTalk soon, {{=fill:Name|there}}!\nBest,\nAlex",
     enabled: true
   },
   {
@@ -63,7 +63,7 @@ async function syncActionBadge(enabled) {
   try {
     await chrome.action.setBadgeText({ text: enabled === false ? "OFF" : "" });
     if (enabled === false) {
-      await chrome.action.setBadgeBackgroundColor({ color: "#64748b" });
+      await chrome.action.setBadgeBackgroundColor({ color: "#71717a" });
     }
   } catch (_err) {
     // Ignore badge API errors
@@ -86,6 +86,26 @@ chrome.runtime.onInstalled.addListener(async () => {
 
   if (!Array.isArray(existing.snippets)) {
     updates.snippets = DEFAULT_SNIPPETS;
+  } else {
+    // Migration: strip the old calendar-note toggle from the starter /meet snippet.
+    // Only touches snip-meet, and only if the toggle is still there (user edits are kept).
+    const CAL_TOGGLE = /\n*\{\{toggle\*?:Include calendar note\|[\s\S]*?\{\{clipboard\}\}\}\}/;
+    let changed = false;
+    const migrated = existing.snippets.map((s) => {
+      if (s && s.id === "snip-meet" && typeof s.body === "string" && CAL_TOGGLE.test(s.body)) {
+        changed = true;
+        return {
+          ...s,
+          body: s.body.replace(CAL_TOGGLE, ""),
+          description:
+            s.description === "Post-call recap with action items and optional calendar note"
+              ? "Post-call recap with action items"
+              : s.description
+        };
+      }
+      return s;
+    });
+    if (changed) updates.snippets = migrated;
   }
   if (!existing.settings || typeof existing.settings !== "object") {
     updates.settings = DEFAULT_SETTINGS;
