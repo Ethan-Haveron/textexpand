@@ -69,7 +69,7 @@
   const collapsedFolders = new Set();
 
   const els = {
-    navTabs: Array.from(document.querySelectorAll(".nav-tab")),
+    navTabs: Array.from(document.querySelectorAll("[data-view]")),
     viewPanels: {
       shortcuts: document.getElementById("view-shortcuts"),
       sandbox: document.getElementById("view-sandbox"),
@@ -105,9 +105,10 @@
     btnDuplicate: document.getElementById("btn-duplicate"),
     btnDelete: document.getElementById("btn-delete"),
     btnTbLink: document.getElementById("btn-tb-link"),
-    btnTbInputField: document.getElementById("btn-tb-input-field"),
-    btnTbMore: document.getElementById("btn-tb-more"),
-    morePopover: document.getElementById("more-popover"),
+    btnCancel: document.getElementById("btn-cancel"),
+    insertPanel: document.getElementById("insert-panel"),
+    btnTbMore: null,
+    morePopover: null,
     moreNestList: document.getElementById("more-nest-list"),
     // Field builder modal
     fieldModalBackdrop: document.getElementById("field-modal-backdrop"),
@@ -128,6 +129,21 @@
     fmToggleChecked: document.getElementById("fm-toggle-checked"),
     fmRowSync: document.getElementById("fm-row-sync"),
     fmSync: document.getElementById("fm-sync"),
+    fmRowDateDefault: document.getElementById("fm-row-date-default"),
+    fmDateDefault: document.getElementById("fm-date-default"),
+    // Date options modal
+    dateModalBackdrop: document.getElementById("date-modal-backdrop"),
+    dateModalTitle: document.getElementById("date-modal-title"),
+    dateModalClose: document.getElementById("date-modal-close"),
+    dateModalCancel: document.getElementById("date-modal-cancel"),
+    dateModalSubmit: document.getElementById("date-modal-submit"),
+    dmShow: document.getElementById("dm-show"),
+    dmWhen: document.getElementById("dm-when"),
+    dmRowCustom: document.getElementById("dm-row-custom"),
+    dmCustomAmount: document.getElementById("dm-custom-amount"),
+    dmCustomUnit: document.getElementById("dm-custom-unit"),
+    dmCustomDir: document.getElementById("dm-custom-dir"),
+    dmPreview: document.getElementById("dm-preview"),
     // Link modal
     linkModalBackdrop: document.getElementById("link-modal-backdrop"),
     linkModalClose: document.getElementById("link-modal-close"),
@@ -204,10 +220,9 @@
       if (panel) panel.classList.toggle("active", key === viewName);
     });
     els.navTabs.forEach((tab) => {
-      const isActive = tab.dataset.view === viewName;
-      tab.classList.toggle("active", isActive);
-      tab.setAttribute("aria-selected", String(isActive));
+      tab.setAttribute("aria-pressed", String(tab.dataset.view === viewName));
     });
+    window.scrollTo(0, 0);
   }
 
   function bindNavigation() {
@@ -568,6 +583,34 @@
     const inner = m[1].trim();
     const lower = inner.toLowerCase();
 
+    const DATE_SHOW_LABELS = {
+      date: "Date",
+      iso_date: "ISO Date",
+      day: "Day",
+      daynum: "Day number",
+      month: "Month",
+      year: "Year",
+      datetime: "Date & Time"
+    };
+
+    // Relative date: {{day@next-fri}}, {{month@+1m}}, {{date@+3bd}}
+    const relDateMatch = lower.match(/^(date|iso_date|day|daynum|month|year|datetime)\s*@\s*([a-z0-9+-]+)$/);
+    if (relDateMatch && sbResolveWhen(new Date(), relDateMatch[2])) {
+      const show = relDateMatch[1];
+      const when = relDateMatch[2];
+      return {
+        raw: token,
+        kind: "date",
+        fieldType: null,
+        editable: false,
+        synced: false,
+        icon: "📅",
+        displayLabel: `${DATE_SHOW_LABELS[show]} · ${describeWhen(when)}`,
+        dateShow: show,
+        dateWhen: when
+      };
+    }
+
     // Date & Time
     if (
       lower === "date" ||
@@ -594,6 +637,13 @@
         year: "Year",
         timestamp: "Timestamp"
       };
+      let dateShow = DATE_SHOW_LABELS[lower] ? lower : null;
+      let dateWhen = "today";
+      const legacyOffset = inner.match(/^date\s*([+-])\s*(\d+)\s*([dwmy])$/i);
+      if (legacyOffset) {
+        dateShow = "date";
+        dateWhen = `${legacyOffset[1]}${legacyOffset[2]}${legacyOffset[3].toLowerCase()}`;
+      }
       return {
         raw: token,
         kind: "date",
@@ -601,7 +651,11 @@
         editable: false,
         synced: false,
         icon: "📅",
-        displayLabel: labelMap[lower] || inner
+        displayLabel: legacyOffset
+          ? `Date · ${describeWhen(dateWhen)}`
+          : labelMap[lower] || inner,
+        dateShow,
+        dateWhen
       };
     }
 
@@ -660,6 +714,24 @@
     if (body.startsWith("=")) {
       synced = true;
       body = body.slice(1).trim();
+    }
+
+    // Date picker: pickdate | pickdate:Label | pickdate:Label|defaultWhen
+    const pickMatch = body.match(/^pickdate(?:\s*:\s*([^|]*))?(?:\|([\s\S]*))?$/i);
+    if (pickMatch) {
+      const label = (pickMatch[1] || "").trim() || "Date";
+      const fallback = (pickMatch[2] || "").trim().toLowerCase() || "today";
+      return {
+        raw: token,
+        kind: "input",
+        fieldType: "datepick",
+        editable: true,
+        synced: false,
+        icon: "📅",
+        displayLabel: `Pick: ${label}`,
+        label,
+        fallback
+      };
     }
 
     // Toggle block: toggle:Label|Text or toggle*:Label|Text
@@ -829,7 +901,7 @@
   function createPillHtml(rawToken) {
     const info = parseTokenInfo(rawToken);
     const cls = "qe-pill" + (info.synced ? " synced" : "");
-    const title = info.editable
+    const title = info.editable || info.dateShow
       ? `${info.raw} — Click to edit`
       : info.raw;
     const syncHtml = info.synced
@@ -840,6 +912,7 @@
       `data-token="${escapeHtml(info.raw)}" ` +
       `data-kind="${escapeHtml(info.kind)}" ` +
       `data-editable="${info.editable ? "1" : "0"}" ` +
+      (info.dateShow ? `data-date-editable="1" ` : "") +
       `title="${escapeHtml(title)}">` +
       `<span class="qe-pill-icon">${escapeHtml(info.icon)}</span>` +
       `<span class="qe-pill-label">${escapeHtml(info.displayLabel)}</span>` +
@@ -887,6 +960,14 @@
         .filter(Boolean);
       const finalOpts = opts.length > 0 ? opts : ["Option 1", "Option 2"];
       return `{{${syncPrefix}choice:${cleanLabel}|${finalOpts.join("|")}}}`;
+    }
+
+    if (cfg.fieldType === "datepick") {
+      const cleanLabel = label || "Date";
+      const when = String(cfg.dateDefault || "today").trim().toLowerCase();
+      return when && when !== "today"
+        ? `{{pickdate:${cleanLabel}|${when}}}`
+        : `{{pickdate:${cleanLabel}}}`;
     }
 
     if (cfg.fieldType === "toggle") {
@@ -1305,6 +1386,10 @@
     else if (cmd === "underline") document.execCommand("underline", false, null);
     else if (cmd === "ul") document.execCommand("insertUnorderedList", false, null);
     else if (cmd === "ol") document.execCommand("insertOrderedList", false, null);
+    else if (cmd === "clear") {
+      document.execCommand("removeFormat", false, null);
+      document.execCommand("unlink", false, null);
+    }
 
     saveVisualRange();
     updateToolbarActiveStates();
@@ -1403,6 +1488,7 @@
     els.fmRowToggleText.style.display = showToggle ? "flex" : "none";
     els.fmRowToggleChecked.style.display = showToggle ? "inline-flex" : "none";
     els.fmRowSync.style.display = showSync ? "inline-flex" : "none";
+    els.fmRowDateDefault.style.display = selectedFieldType === "datepick" ? "flex" : "none";
     if (!showSync) els.fmSync.checked = false;
 
     // Helpful contextual placeholder
@@ -1412,7 +1498,8 @@
       note: "e.g., Details, Summary, Extra Notes",
       choice: "e.g., Tone, Severity, Department",
       toggle: "e.g., Include recap offer",
-      link: "Optional (e.g., Booking Link)"
+      link: "Optional (e.g., Booking Link)",
+      datepick: "e.g., Delivery date, Meeting day"
     };
     els.fmLabel.placeholder = placeholderMap[selectedFieldType] || "Field Name";
   }
@@ -1433,6 +1520,7 @@
       els.fmToggleText.value = info.toggleText || "";
       els.fmToggleChecked.checked = Boolean(info.defaultChecked);
       els.fmSync.checked = Boolean(info.synced);
+      setFmDateDefault(info.fieldType === "datepick" ? info.fallback : "today");
     } else {
       els.fieldModalTitle.textContent = "Insert Input Field";
       els.fieldModalSubmit.textContent = "Insert Field";
@@ -1443,6 +1531,7 @@
       els.fmToggleText.value = "";
       els.fmToggleChecked.checked = true;
       els.fmSync.checked = false;
+      setFmDateDefault("today");
     }
 
     els.fieldModalBackdrop.classList.add("open");
@@ -1467,7 +1556,8 @@
       options: rawOpts,
       toggleText: els.fmToggleText.value,
       defaultChecked: els.fmToggleChecked.checked,
-      synced: els.fmSync.checked
+      synced: els.fmSync.checked,
+      dateDefault: els.fmDateDefault.value
     });
 
     if (editingPillEl && editingPillEl.parentNode) {
@@ -1483,6 +1573,113 @@
     }
 
     closeFieldModal();
+    insertTokenAtCursor(token);
+  }
+
+  function setFmDateDefault(rawWhen) {
+    const when = String(rawWhen || "today").trim().toLowerCase();
+    const exists = Array.from(els.fmDateDefault.options).some((o) => o.value === when);
+    if (!exists && sbResolveWhen(new Date(), when)) {
+      const opt = document.createElement("option");
+      opt.value = when;
+      opt.textContent = describeWhen(when).replace(/^./, (c) => c.toUpperCase());
+      els.fmDateDefault.appendChild(opt);
+    }
+    els.fmDateDefault.value = exists || sbResolveWhen(new Date(), when) ? when : "today";
+  }
+
+  // ---- Date Options Modal (Show + When) ----
+  let editingDatePillEl = null;
+
+  function setDateModalWhen(rawWhen) {
+    const when = String(rawWhen || "today").trim().toLowerCase().replace(/\s+/g, "");
+    const isPreset = Array.from(els.dmWhen.options).some((o) => o.value === when && o.value !== "custom");
+    if (isPreset) {
+      els.dmWhen.value = when;
+    } else {
+      els.dmWhen.value = "custom";
+      const m = when.match(/^([+-])(\d{1,4})(bd|d|w|m|y)$/);
+      els.dmCustomDir.value = m ? m[1] : "+";
+      els.dmCustomAmount.value = m ? m[2] : "1";
+      els.dmCustomUnit.value = m ? m[3] : "d";
+    }
+  }
+
+  function readDateModalWhen() {
+    if (els.dmWhen.value !== "custom") return els.dmWhen.value;
+    const n = Math.max(0, Math.min(999, parseInt(els.dmCustomAmount.value, 10) || 0));
+    if (n === 0) return "today";
+    return `${els.dmCustomDir.value}${n}${els.dmCustomUnit.value}`;
+  }
+
+  function buildDateToken(show, when) {
+    if (when === "today" && show !== "daynum") return `{{${show}}}`;
+    return `{{${show}@${when}}}`;
+  }
+
+  function updateDateModalPreview() {
+    els.dmRowCustom.style.display = els.dmWhen.value === "custom" ? "flex" : "none";
+    const show = els.dmShow.value;
+    const target = sbResolveWhen(new Date(), readDateModalWhen());
+    if (!target) {
+      els.dmPreview.textContent = "Pick a valid date rule.";
+      return;
+    }
+    const shown = sbFormatShow(target, show);
+    const full = sbFormatDate(target, settings.dateFormat);
+    const extra = ["day", "daynum", "month", "year"].includes(show) ? ` (${full})` : "";
+    els.dmPreview.textContent = `Used right now, this shows: ${shown}${extra}. It's worked out again every time the shortcut expands.`;
+  }
+
+  function openDateModal({ pillEl = null, initialShow = "date" } = {}) {
+    if (typeof closeMorePopover === "function") closeMorePopover();
+    saveVisualRange();
+    editingDatePillEl = pillEl;
+
+    let show = initialShow;
+    let when = "today";
+    if (pillEl) {
+      const info = parseTokenInfo(pillEl.dataset.token || "");
+      show = info.dateShow || "date";
+      when = info.dateWhen || "today";
+    }
+    const showExists = Array.from(els.dmShow.options).some((o) => o.value === show);
+    els.dmShow.value = showExists ? show : "date";
+    setDateModalWhen(when);
+
+    els.dateModalTitle.textContent = pillEl ? "Edit date" : "Insert date";
+    els.dateModalSubmit.textContent = pillEl ? "Update" : "Insert";
+    updateDateModalPreview();
+    els.dateModalBackdrop.classList.add("open");
+    setTimeout(() => els.dmWhen.focus(), 10);
+  }
+
+  function closeDateModal() {
+    els.dateModalBackdrop.classList.remove("open");
+    editingDatePillEl = null;
+  }
+
+  function submitDateModal() {
+    const when = readDateModalWhen();
+    if (!sbResolveWhen(new Date(), when)) {
+      showToast("Pick a valid date rule");
+      return;
+    }
+    const token = buildDateToken(els.dmShow.value, when);
+
+    if (editingDatePillEl && editingDatePillEl.parentNode) {
+      const nextPill = createPillElement(token);
+      if (nextPill) {
+        editingDatePillEl.replaceWith(nextPill);
+        updateBodyStats();
+        updateDirtyState();
+      }
+      closeDateModal();
+      els.wysiwygEditor.focus();
+      return;
+    }
+
+    closeDateModal();
     insertTokenAtCursor(token);
   }
 
@@ -1573,6 +1770,16 @@
     renderMoreNestList();
     renderList();
     captureEditorBaseline();
+  }
+
+  function handleCancelEdit() {
+    if (activeSnippetId && snippets.some((s) => s.id === activeSnippetId)) {
+      selectSnippet(activeSnippetId, { skipDirtyCheck: true });
+    } else if (snippets.length > 0) {
+      selectSnippet(snippets[0].id, { skipDirtyCheck: true });
+    } else {
+      startNewSnippet({ skipDirtyCheck: true });
+    }
   }
 
   function startNewSnippet({ skipDirtyCheck = false } = {}) {
@@ -1756,6 +1963,7 @@
     els.btnNew.addEventListener("click", () => startNewSnippet());
     els.btnDuplicate.addEventListener("click", handleDuplicateSnippet);
     els.btnDelete.addEventListener("click", handleDeleteSnippet);
+    els.btnCancel.addEventListener("click", handleCancelEdit);
     els.snippetForm.addEventListener("submit", handleSaveSnippet);
 
     // Track dirty state on metadata fields
@@ -1820,6 +2028,8 @@
         e.preventDefault();
         if (pill.dataset.editable === "1") {
           openFieldModal({ pillEl: pill });
+        } else if (pill.dataset.dateEditable === "1") {
+          openDateModal({ pillEl: pill });
         } else {
           showToast(`${pill.dataset.token} (static variable)`);
         }
@@ -1859,23 +2069,26 @@
     els.btnTbLink.addEventListener("mousedown", (e) => e.preventDefault());
     els.btnTbLink.addEventListener("click", openLinkModal);
 
-    els.btnTbInputField.addEventListener("mousedown", (e) => e.preventDefault());
-    els.btnTbInputField.addEventListener("click", () => openFieldModal());
-
-    els.btnTbMore.addEventListener("mousedown", (e) => e.preventDefault());
-    els.btnTbMore.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleMorePopover();
-    });
-
-    // Popover token insertion
-    els.morePopover.addEventListener("click", (e) => {
-      const item = e.target.closest("[data-insert-token]");
-      if (!item) return;
-      const token = item.dataset.insertToken;
-      closeMorePopover();
-      insertTokenAtCursor(token);
-    });
+    // Insert panel: fill-in chips, variables, and nested shortcuts
+    if (els.insertPanel) {
+      els.insertPanel.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button")) e.preventDefault(); // Keep the editor selection
+      });
+      els.insertPanel.addEventListener("click", (e) => {
+        const fieldBtn = e.target.closest("[data-open-field]");
+        if (fieldBtn) {
+          openFieldModal({ initialType: fieldBtn.dataset.openField });
+          return;
+        }
+        const dateBtn = e.target.closest("[data-open-date]");
+        if (dateBtn) {
+          openDateModal({ initialShow: dateBtn.dataset.openDate });
+          return;
+        }
+        const item = e.target.closest("[data-insert-token]");
+        if (item) insertTokenAtCursor(item.dataset.insertToken);
+      });
+    }
 
     // Field builder modal events
     els.fieldTypeGrid.addEventListener("click", (e) => {
@@ -1898,6 +2111,24 @@
     els.linkModalBackdrop.addEventListener("click", (e) => {
       if (e.target === els.linkModalBackdrop) closeLinkModal();
     });
+    // Date options modal events
+    els.dateModalClose.addEventListener("click", closeDateModal);
+    els.dateModalCancel.addEventListener("click", closeDateModal);
+    els.dateModalSubmit.addEventListener("click", submitDateModal);
+    els.dateModalBackdrop.addEventListener("click", (e) => {
+      if (e.target === els.dateModalBackdrop) closeDateModal();
+    });
+    [els.dmShow, els.dmWhen, els.dmCustomUnit, els.dmCustomDir].forEach((sel) => {
+      sel.addEventListener("change", updateDateModalPreview);
+    });
+    els.dmCustomAmount.addEventListener("input", updateDateModalPreview);
+    els.dmCustomAmount.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitDateModal();
+      }
+    });
+
     els.lmSwitchDynamic.addEventListener("click", () => {
       closeLinkModal();
       openFieldModal({ initialType: "link" });
@@ -1924,9 +2155,9 @@
     // Global click-outside & keyboard shortcuts
     document.addEventListener("click", (e) => {
       if (
+        els.morePopover &&
         els.morePopover.classList.contains("open") &&
-        !els.morePopover.contains(e.target) &&
-        !els.btnTbMore.contains(e.target)
+        !els.morePopover.contains(e.target)
       ) {
         closeMorePopover();
       }
@@ -1949,7 +2180,11 @@
           closeLinkModal();
           return;
         }
-        if (els.morePopover.classList.contains("open")) {
+        if (els.dateModalBackdrop.classList.contains("open")) {
+          closeDateModal();
+          return;
+        }
+        if (els.morePopover && els.morePopover.classList.contains("open")) {
           closeMorePopover();
           return;
         }
@@ -2240,9 +2475,103 @@
     const delta = (sign === "-" ? -1 : 1) * Number(amount);
     if (unit === "d") d.setDate(d.getDate() + delta);
     else if (unit === "w") d.setDate(d.getDate() + delta * 7);
-    else if (unit === "m") d.setMonth(d.getMonth() + delta);
-    else if (unit === "y") d.setFullYear(d.getFullYear() + delta);
+    else if (unit === "bd") return sbAddBusinessDays(d, delta);
+    else if (unit === "m" || unit === "y") {
+      // Clamp to the last day of the target month (31 Jan + 1 month = 28/29 Feb)
+      const months = unit === "m" ? delta : delta * 12;
+      const dayOfMonth = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + months);
+      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(dayOfMonth, lastDay));
+    }
     return d;
+  }
+
+  function sbAddBusinessDays(baseDate, count) {
+    const d = new Date(baseDate.getTime());
+    const step = count < 0 ? -1 : 1;
+    let remaining = Math.abs(count);
+    while (remaining > 0) {
+      d.setDate(d.getDate() + step);
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) remaining -= 1;
+    }
+    return d;
+  }
+
+  // Relative date rules (mirrors content.js resolveWhen): today | tomorrow | yesterday |
+  // next-mon..next-sun | +3d | -2d | +3bd | +1w | +1m | +1y
+  function sbResolveWhen(now, rawWhen) {
+    const when = String(rawWhen || "today").trim().toLowerCase().replace(/\s+/g, "");
+    const m = when.match(/^(?:today|tomorrow|yesterday|next-(sun|mon|tue|wed|thu|fri|sat)|([+-])(\d{1,4})(bd|d|w|m|y))$/);
+    if (!m) return null;
+    const base = new Date(now.getTime());
+    if (when === "today") return base;
+    if (when === "tomorrow") {
+      base.setDate(base.getDate() + 1);
+      return base;
+    }
+    if (when === "yesterday") {
+      base.setDate(base.getDate() - 1);
+      return base;
+    }
+    if (m[1]) {
+      const target = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(m[1]);
+      const diff = ((target - base.getDay() + 7) % 7) || 7;
+      base.setDate(base.getDate() + diff);
+      return base;
+    }
+    return sbApplyDateOffset(base, m[2], m[3], m[4]);
+  }
+
+  function sbFormatShow(date, show) {
+    const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const months = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
+    switch (show) {
+      case "iso_date":
+        return sbFormatDate(date, "YYYY-MM-DD");
+      case "day":
+        return days[date.getDay()];
+      case "daynum":
+        return String(date.getDate());
+      case "month":
+        return months[date.getMonth()];
+      case "year":
+        return String(date.getFullYear());
+      case "datetime":
+        return `${sbFormatDate(date, settings.dateFormat)} ${sbFormatTime(date, settings.timeFormat)}`;
+      case "date":
+      default:
+        return sbFormatDate(date, settings.dateFormat);
+    }
+  }
+
+  function sbParseIsoLocal(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  }
+
+  function sbDefaultPickDateIso(whenRule) {
+    const d = sbResolveWhen(new Date(), whenRule) || new Date();
+    return sbFormatDate(d, "YYYY-MM-DD");
+  }
+
+  function describeWhen(rawWhen) {
+    const when = String(rawWhen || "today").trim().toLowerCase().replace(/\s+/g, "");
+    if (when === "today" || when === "tomorrow" || when === "yesterday") return when;
+    const dayNames = { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" };
+    const nextMatch = when.match(/^next-(sun|mon|tue|wed|thu|fri|sat)$/);
+    if (nextMatch) return `next ${dayNames[nextMatch[1]]}`;
+    const m = when.match(/^([+-])(\d{1,4})(bd|d|w|m|y)$/);
+    if (!m) return when;
+    const n = Number(m[2]);
+    const unitNames = { d: "day", bd: "business day", w: "week", m: "month", y: "year" };
+    const unit = unitNames[m[3]] + (n === 1 ? "" : "s");
+    return m[1] === "-" ? `${n} ${unit} ago` : `in ${n} ${unit}`;
   }
 
   function sbFindSnippetByTrigger(trigger) {
@@ -2283,6 +2612,12 @@
       const inner = rawInner.trim();
       const lower = inner.toLowerCase();
 
+      const relMatch = lower.match(/^(date|iso_date|day|daynum|month|year|datetime)\s*@\s*([a-z0-9+-]+)$/);
+      if (relMatch) {
+        const target = sbResolveWhen(now, relMatch[2]);
+        return target ? sbFormatShow(target, relMatch[1]) : match;
+      }
+      if (lower === "daynum") return String(now.getDate());
       if (lower === "date") return sbFormatDate(now, settings.dateFormat);
       if (lower === "iso_date") return sbFormatDate(now, "YYYY-MM-DD");
       const offsetMatch = inner.match(/^date\s*([+-])\s*(\d+)\s*([dwmy])$/i);
@@ -2355,6 +2690,10 @@
 
       if (occ.fieldType === "toggle") {
         out += val ? occ.toggleText : "";
+      } else if (occ.fieldType === "datepick") {
+        const iso = typeof val === "string" && val ? val : sbDefaultPickDateIso(occ.fallback);
+        const picked = sbParseIsoLocal(iso);
+        out += picked ? sbFormatDate(picked, settings.dateFormat) : "";
       } else if (occ.fieldType === "link") {
         const url = val && val.url ? sanitizeLinkUrl(val.url) : "";
         const text = val && val.text ? val.text.trim() : "";
@@ -2642,6 +2981,8 @@
           values[occ.fieldKey] = occ.options[0] || "";
         } else if (occ.fieldType === "link") {
           values[occ.fieldKey] = { text: "", url: "" };
+        } else if (occ.fieldType === "datepick") {
+          values[occ.fieldKey] = sbDefaultPickDateIso(occ.fallback);
         } else {
           values[occ.fieldKey] = "";
         }
@@ -2782,6 +3123,18 @@
           registerControl(occ.fieldKey, cb);
           wrap.append(cb, txt, preview);
           docBox.appendChild(wrap);
+        } else if (occ.fieldType === "datepick") {
+          const dateInput = document.createElement("input");
+          dateInput.type = "date";
+          dateInput.value = values[occ.fieldKey] || "";
+          dateInput.title = occ.label;
+          dateInput.setAttribute("aria-label", occ.label);
+          dateInput.style.cssText = baseStyle + "cursor:pointer;width:auto;";
+          const onDate = () => syncSiblings(occ.fieldKey, dateInput, dateInput.value);
+          dateInput.addEventListener("input", onDate);
+          dateInput.addEventListener("change", onDate);
+          registerControl(occ.fieldKey, dateInput);
+          docBox.appendChild(dateInput);
         } else if (occ.fieldType === "link") {
           const group = document.createElement("span");
           group.style.cssText =

@@ -42,6 +42,7 @@ When a snippet contains interactive fields, QuickExpand opens an inline prompt m
 - **Multi-line Box**: `{{note:Label|fallback}}` — embedded multi-line textarea
 - **Choice Dropdown**: `{{choice:Label|Option 1|Option 2|Option 3}}` — inline `<select>` menu
 - **Toggle Block**: `{{toggle:Label|Optional text}}` or `{{toggle*:Label|Checked by default}}` — inline checkbox chip to include or strike through optional lines/paragraphs
+- **Date Picker**: `{{pickdate:Label}}` or `{{pickdate:Label|next-fri}}` — inline calendar picker; the date you pick is inserted in your Date Format setting. The optional rule after `|` sets which date is pre-selected
 - **Dynamic Link**: `{{link}}` or `{{link:Label}}` — inline Link Text + URL inputs that expand into clickable `<a>` links in rich editors or `Text (URL)` in plain-text fields
 
 Press **Enter** (or **Ctrl/Cmd+Enter** inside a multi-line box) to insert, or **Esc** to cancel.
@@ -52,11 +53,13 @@ Press **Enter** (or **Ctrl/Cmd+Enter** inside a multi-line box) to insert, or **
 |---|---|
 | `{{date}}` | Formatted date using your Date Format setting |
 | `{{iso_date}}` | `2026-11-29` |
-| `{{date+7d}}` / `{{date-2w}}` / `{{date+1m}}` / `{{date+1y}}` | Relative offset date (`d`, `w`, `m`, `y`) |
+| `{{date+7d}}` / `{{date-2w}}` / `{{date+1m}}` / `{{date+1y}}` | Relative offset date (`d`, `w`, `m`, `y`). Month and year offsets clamp to the end of the month (31 Jan + 1 month = 28 Feb) |
 | `{{time}}` | Formatted time using your 12h/24h setting |
 | `{{time_12}}` / `{{time_24}}` | Explicit 12-hour or 24-hour time |
 | `{{datetime}}` | Current date and time |
 | `{{day}}` / `{{month}}` / `{{year}}` | Weekday name, month name, or 4-digit year |
+| `{{daynum}}` | Day of the month (`29`) |
+| `{{day@next-fri}}` / `{{month@+1m}}` / `{{date@+3bd}}` | Relative dates: any of `date`, `iso_date`, `day`, `daynum`, `month`, `year`, `datetime`, then `@` and a rule — `today`, `tomorrow`, `yesterday`, `next-mon`…`next-sun` (always the next one, never today), or `+N`/`-N` with `d` days, `bd` business days, `w` weeks, `m` months, `y` years. Worked out fresh every time the shortcut expands |
 | `{{timestamp}}` | Unix timestamp in seconds |
 | `{{url}}` / `{{title}}` | Current page URL or document title |
 | `{{clipboard}}` | Pastes current text from your clipboard |

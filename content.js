@@ -174,9 +174,82 @@
     const delta = (sign === "-" ? -1 : 1) * Number(amount);
     if (unit === "d") d.setDate(d.getDate() + delta);
     else if (unit === "w") d.setDate(d.getDate() + delta * 7);
-    else if (unit === "m") d.setMonth(d.getMonth() + delta);
-    else if (unit === "y") d.setFullYear(d.getFullYear() + delta);
+    else if (unit === "bd") return addBusinessDays(d, delta);
+    else if (unit === "m" || unit === "y") {
+      // Clamp to the last day of the target month (31 Jan + 1 month = 28/29 Feb, not 3 Mar)
+      const months = unit === "m" ? delta : delta * 12;
+      const dayOfMonth = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + months);
+      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(dayOfMonth, lastDay));
+    }
     return d;
+  }
+
+  function addBusinessDays(baseDate, count) {
+    const d = new Date(baseDate.getTime());
+    const step = count < 0 ? -1 : 1;
+    let remaining = Math.abs(count);
+    while (remaining > 0) {
+      d.setDate(d.getDate() + step);
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) remaining -= 1;
+    }
+    return d;
+  }
+
+  // ---- Relative dates: {{day@next-fri}}, {{month@+1m}}, {{date@+3bd}} ----
+  const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  const DATE_SHOW_KINDS = ["date", "iso_date", "day", "daynum", "month", "year", "datetime"];
+
+  function resolveWhen(now, rawWhen) {
+    const when = String(rawWhen || "today").trim().toLowerCase().replace(/\s+/g, "");
+    const m = when.match(/^(?:today|tomorrow|yesterday|next-(sun|mon|tue|wed|thu|fri|sat)|([+-])(\d{1,4})(bd|d|w|m|y))$/);
+    if (!m) return null;
+    const base = new Date(now.getTime());
+    if (when === "today") return base;
+    if (when === "tomorrow") {
+      base.setDate(base.getDate() + 1);
+      return base;
+    }
+    if (when === "yesterday") {
+      base.setDate(base.getDate() - 1);
+      return base;
+    }
+    if (m[1]) {
+      // Always the next occurrence after today, never today itself
+      const target = WEEKDAY_KEYS.indexOf(m[1]);
+      const diff = ((target - base.getDay() + 7) % 7) || 7;
+      base.setDate(base.getDate() + diff);
+      return base;
+    }
+    return applyDateOffset(base, m[2], m[3], m[4]);
+  }
+
+  function formatDateShow(date, show) {
+    switch (show) {
+      case "iso_date":
+        return formatDate(date, "YYYY-MM-DD");
+      case "day":
+        return date.toLocaleDateString(undefined, { weekday: "long" });
+      case "daynum":
+        return String(date.getDate());
+      case "month":
+        return date.toLocaleDateString(undefined, { month: "long" });
+      case "year":
+        return String(date.getFullYear());
+      case "datetime":
+        return `${formatDate(date, settings.dateFormat)} ${formatTime(date, settings.timeFormat)}`;
+      case "date":
+      default:
+        return formatDate(date, settings.dateFormat);
+    }
+  }
+
+  function parseIsoLocalDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
   }
 
   const CLIPBOARD_TOKEN_REGEX = /\{\{\s*clipboard\s*\}\}/i;
@@ -193,10 +266,17 @@
   }
 
   function resolveDynamicVariables(template, now = new Date(), clipboardText = "") {
-    return template.replace(/\{\{\s*([a-zA-Z0-9_+-]+)\s*\}\}/g, (match, rawToken) => {
+    return template.replace(/\{\{\s*([a-zA-Z0-9_+@-]+)\s*\}\}/g, (match, rawToken) => {
       const token = rawToken.toLowerCase();
 
       if (token === "cursor") return match;
+
+      const atIdx = token.indexOf("@");
+      if (atIdx > 0) {
+        const show = token.slice(0, atIdx);
+        const target = DATE_SHOW_KINDS.includes(show) ? resolveWhen(now, token.slice(atIdx + 1)) : null;
+        return target ? formatDateShow(target, show) : match;
+      }
 
       const dateOffsetMatch = token.match(/^date([+-])(\d+)([dwmy])$/);
       if (dateOffsetMatch) {
@@ -223,6 +303,8 @@
           return now.toLocaleDateString(undefined, { month: "long" });
         case "year":
           return String(now.getFullYear());
+        case "daynum":
+          return String(now.getDate());
         case "timestamp":
           return String(Math.floor(now.getTime() / 1000));
         case "clipboard":
@@ -275,7 +357,7 @@
   }
 
   const INTERACTIVE_REGEX =
-    /\{\{\s*(?:(choice|select)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(toggle)(\*)?\s*:\s*([^|}]+?)\s*\|\s*((?:[^{}]|\{\{[^{}]*\}\})+?)|(=)?(name|fill|ask|prompt|note|textarea)(?:\s*:\s*([^|}]+?))?(?:\s*\|\s*([^}]*?))?|(link)(?:\s*:\s*([^|}]+?))?)\s*\}\}/gi;
+    /\{\{\s*(?:(choice|select)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(toggle)(\*)?\s*:\s*([^|}]+?)\s*\|\s*((?:[^{}]|\{\{[^{}]*\}\})+?)|(=)?(name|fill|ask|prompt|note|textarea)(?:\s*:\s*([^|}]+?))?(?:\s*\|\s*([^}]*?))?|(link)(?:\s*:\s*([^|}]+?))?|(pickdate)(?:\s*:\s*([^|}]+?))?(?:\s*\|\s*([^}]*?))?)\s*\}\}/gi;
   const LINK_TOKEN_REGEX =
     /\{\{\s*(?:(link)\s*:\s*([^|}]+?)\s*\|\s*([^}]+?)|(__qe_link__):([^|}]*)\|([^}]*))\s*\}\}|\[([^\]\n]+)\]\(([^)\s]+)\)/gi;
   const BOLD_REGEX = /\*\*([^\s*](?:[^*]*?[^\s*])?)\*\*/;
@@ -483,6 +565,7 @@
     let toggleCount = 0;
     let linkCount = 0;
     let choiceCount = 0;
+    let dateCount = 0;
     let match;
     INTERACTIVE_REGEX.lastIndex = 0;
 
@@ -524,6 +607,24 @@
           label,
           blockText,
           defaultChecked,
+          synced: false
+        });
+        continue;
+      }
+
+      if (match[14]) {
+        const label = match[15] ? match[15].trim() : "Date";
+        const defaultWhen = match[16] ? match[16].trim() : "today";
+        const defaultDate = resolveWhen(new Date(), defaultWhen) || new Date();
+        occurrences.push({
+          index: occurrences.length,
+          start,
+          end,
+          key: `__date_${dateCount++}`,
+          kind: "datepick",
+          label: label || "Date",
+          defaultWhen,
+          defaultValue: formatDate(defaultDate, "YYYY-MM-DD"),
           synced: false
         });
         continue;
@@ -600,6 +701,16 @@
             ? Boolean(valuesMap[occ.key])
             : Boolean(occ.defaultChecked);
         out += isChecked ? occ.blockText : "{{__qe_empty_toggle__}}";
+        return;
+      }
+
+      if (occ.kind === "datepick") {
+        const rawVal =
+          valuesMap && typeof valuesMap[occ.key] === "string" && valuesMap[occ.key]
+            ? valuesMap[occ.key]
+            : occ.defaultValue;
+        const picked = parseIsoLocalDate(rawVal);
+        out += picked ? formatDate(picked, settings.dateFormat) : "";
         return;
       }
 
@@ -1239,6 +1350,12 @@
           border-color: #a1a1aa;
           box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.5);
         }
+        .qe-inline-date {
+          width: auto;
+          min-width: 150px;
+          padding-right: 8px;
+          cursor: pointer;
+        }
         .qe-inline-select {
           font: 500 13.5px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
           color: #18181b;
@@ -1540,6 +1657,31 @@
           toggleWrap.append(checkbox, lblSpan, textSpan);
           slot.replaceWith(toggleWrap);
           inputElements.push(checkbox);
+          return;
+        }
+
+        if (field.kind === "datepick") {
+          valuesMap[field.key] = field.defaultValue;
+          const dateInput = document.createElement("input");
+          dateInput.type = "date";
+          dateInput.className = "qe-inline-input qe-inline-date is-filled";
+          dateInput.value = field.defaultValue;
+          dateInput.title = field.label;
+          dateInput.setAttribute("aria-label", field.label);
+          const onDateChange = () => {
+            valuesMap[field.key] = dateInput.value;
+            dateInput.classList.toggle("is-filled", Boolean(dateInput.value));
+          };
+          dateInput.addEventListener("input", onDateChange);
+          dateInput.addEventListener("change", onDateChange);
+          dateInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            }
+          });
+          slot.replaceWith(dateInput);
+          inputElements.push(dateInput);
           return;
         }
 
@@ -2148,6 +2290,8 @@
       } else if (occ.kind === "toggle") {
         pillText = `${occ.defaultChecked ? "☑" : "☐"} ${occ.label}`;
         pillClass += " qe-pv-pill-toggle";
+      } else if (occ.kind === "datepick") {
+        pillText = `📅 ${occ.label}`;
       } else if (occ.kind === "link") {
         pillText = `🔗 ${occ.label}`;
         pillClass += " qe-pv-pill-link";
