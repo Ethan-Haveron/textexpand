@@ -2270,6 +2270,36 @@
     return 80;
   }
 
+  const PALETTE_SVG = (paths, size = 12, width = 2.2) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const PALETTE_ICONS = {
+    text: PALETTE_SVG('<path d="M4 7V5h16v2M9 19h6M12 5v14"/>'),
+    choice: PALETTE_SVG('<path d="m6 9 6 6 6-6"/>'),
+    lines: PALETTE_SVG('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+    toggle: PALETTE_SVG('<rect x="4" y="4" width="16" height="16" rx="3"/>'),
+    calendar: PALETTE_SVG('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+    link: PALETTE_SVG('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>'),
+    search: PALETTE_SVG('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 18, 2)
+  };
+
+  function countPaletteFields(snippet) {
+    try {
+      const resolved = resolveNestedSnippets(snippet.body || "", snippet.trigger);
+      return extractPromptFields(resolved).length;
+    } catch (_err) {
+      return 0;
+    }
+  }
+
+  function openOptionsFromPage(hash) {
+    try {
+      chrome.runtime.sendMessage({ type: "OPEN_OPTIONS", hash: hash || "" }).catch(() => {});
+    } catch (_err) {
+      // Extension context invalidated (extension reloaded); the page needs a refresh.
+      showPageToast("QuickExpand was updated. Refresh this page to use it.");
+    }
+  }
+
   function renderPalettePreviewHtml(snippet) {
     const resolved = resolveNestedSnippets(snippet.body || "", snippet.trigger);
     const occurrences = parseInteractiveOccurrences(resolved);
@@ -2282,26 +2312,17 @@
       tokenized += `\uE000QEPV${i}\uE001`;
       cursor = occ.end;
 
-      let pillText = occ.label;
+      let iconKey = "text";
       let pillClass = "qe-pv-pill";
-      if (occ.kind === "choice") {
-        pillText = `${occ.label}: ${occ.options.join(" / ")}`;
-        pillClass += " qe-pv-pill-choice";
-      } else if (occ.kind === "toggle") {
-        pillText = `${occ.defaultChecked ? "☑" : "☐"} ${occ.label}`;
-        pillClass += " qe-pv-pill-toggle";
-      } else if (occ.kind === "datepick") {
-        pillText = `📅 ${occ.label}`;
-      } else if (occ.kind === "link") {
-        pillText = `🔗 ${occ.label}`;
-        pillClass += " qe-pv-pill-link";
-      } else if (occ.kind === "textarea") {
-        pillText = occ.synced ? `⇄ ${occ.label} (multi-line)` : `${occ.label} (multi-line)`;
-      } else if (occ.synced) {
-        pillText = `⇄ ${occ.label}`;
-        pillClass += " qe-pv-pill-sync";
-      }
-      pillHtmls.push(`<span class="${pillClass}">${escapeHtml(pillText)}</span>`);
+      if (occ.kind === "choice") iconKey = "choice";
+      else if (occ.kind === "toggle") iconKey = "toggle";
+      else if (occ.kind === "datepick") iconKey = "calendar";
+      else if (occ.kind === "link") iconKey = "link";
+      else if (occ.kind === "textarea") iconKey = "lines";
+      if (occ.synced) pillClass += " qe-pv-pill-sync";
+      pillHtmls.push(
+        `<span class="${pillClass}">${PALETTE_ICONS[iconKey] || ""}${escapeHtml(occ.label || "")}</span>`
+      );
     });
     tokenized += resolved.slice(cursor);
 
@@ -2346,11 +2367,11 @@
         .qe-backdrop {
           position: fixed;
           inset: 0;
-          background: rgba(0, 0, 0, 0.5);
+          background: rgba(9, 9, 11, 0.45);
           display: flex;
           align-items: flex-start;
           justify-content: center;
-          padding: 10vh 16px 24px;
+          padding: 12vh 16px 24px;
           animation: qeFadeIn 110ms ease-out;
         }
         @keyframes qeFadeIn {
@@ -2358,63 +2379,86 @@
           to { opacity: 1; }
         }
         .qe-palette {
-          width: 100%;
-          max-width: 780px;
+          width: min(880px, 100%);
+          height: min(560px, 80vh);
           background: #ffffff;
           color: #09090b;
-          border-radius: 8px;
           border: 1px solid #e4e4e7;
-          box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+          border-radius: 8px;
+          box-shadow: 0 16px 48px -12px rgba(9, 9, 11, 0.25);
           overflow: hidden;
           display: flex;
           flex-direction: column;
-          max-height: 74vh;
+          -webkit-font-smoothing: antialiased;
         }
         .qe-search-bar {
           display: flex;
           align-items: center;
-          gap: 10px;
-          padding: 13px 16px;
+          gap: 12px;
+          height: 60px;
+          padding: 0 20px;
           border-bottom: 1px solid #e4e4e7;
-          background: #ffffff;
+          flex-shrink: 0;
         }
         .qe-search-icon {
+          display: flex;
           color: #71717a;
-          font-size: 16px;
-          line-height: 1;
-          user-select: none;
+          flex-shrink: 0;
         }
         .qe-search-input {
           flex: 1;
-          border: none;
-          outline: none;
-          font-size: 14.5px;
+          min-width: 0;
+          border: 0;
+          outline: 0;
+          padding: 0;
+          margin: 0;
+          font-size: 15px;
           color: #09090b;
           background: transparent;
         }
         .qe-search-input::placeholder {
           color: #a1a1aa;
         }
-        .qe-mode-pill {
-          font-size: 11px;
-          font-weight: 600;
-          padding: 3px 9px;
-          border-radius: 6px;
-          background: #f4f4f5;
-          color: #3f3f46;
+        .qe-mode-note {
+          font-size: 12px;
+          color: #71717a;
           white-space: nowrap;
+        }
+        .qe-kbd {
+          display: inline-block;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 11px;
+          font-weight: 500;
+          line-height: 16px;
+          color: #71717a;
+          background: #ffffff;
           border: 1px solid #e4e4e7;
+          border-bottom-width: 2px;
+          border-radius: 4px;
+          padding: 1px 6px;
         }
         .qe-split {
+          flex: 1;
           display: grid;
-          grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
-          min-height: 320px;
-          max-height: 430px;
-          overflow: hidden;
+          grid-template-columns: 340px minmax(0, 1fr);
+          min-height: 0;
         }
-        @media (max-width: 640px) {
+        .qe-split.is-empty {
+          grid-template-columns: 1fr;
+        }
+        .qe-split.is-empty .qe-preview-pane {
+          display: none !important;
+        }
+        .qe-split.is-empty .qe-results {
+          border-right: 0;
+          display: flex;
+        }
+        @media (max-width: 720px) {
           .qe-split {
             grid-template-columns: 1fr;
+          }
+          .qe-results {
+            border-right: 0 !important;
           }
           .qe-preview-pane {
             display: none !important;
@@ -2422,128 +2466,144 @@
         }
         .qe-results {
           overflow-y: auto;
-          padding: 6px;
+          padding: 12px;
           border-right: 1px solid #e4e4e7;
           background: #ffffff;
         }
-        .qe-row {
-          width: 100%;
-          text-align: left;
-          background: transparent;
-          border: 1px solid transparent;
-          border-radius: 6px;
-          padding: 9px 11px;
-          cursor: pointer;
-          display: flex;
-          flex-direction: column;
-          gap: 3px;
-          transition: background 80ms ease;
+        .qe-group + .qe-group {
+          margin-top: 12px;
         }
-        .qe-row:hover,
-        .qe-row.active {
-          background: #f4f4f5;
-        }
-        .qe-row.active {
-          border-color: #e4e4e7;
-          background: #f4f4f5;
-        }
-        .qe-row-top {
+        .qe-group-h {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 8px;
+          padding: 8px 12px 6px;
+          font-size: 11px;
+          font-weight: 600;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          color: #71717a;
         }
-        .qe-row-title-wrap {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          min-width: 0;
+        .qe-group-count {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 11px;
+          font-weight: 500;
+          letter-spacing: 0;
+          color: #a1a1aa;
+        }
+        .qe-row {
+          width: 100%;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 2px 12px;
+          margin: 0;
+          padding: 10px 12px;
+          text-align: left;
+          font: inherit;
+          color: inherit;
+          background: transparent;
+          border: 0;
+          border-radius: 6px;
+          cursor: pointer;
+        }
+        .qe-row:hover {
+          background: #fafafa;
+        }
+        .qe-row.active {
+          background: #f4f4f5;
         }
         .qe-row-label {
-          font-size: 13.5px;
-          font-weight: 600;
+          grid-column: 1;
+          font-size: 14px;
+          font-weight: 500;
           color: #09090b;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
         }
-        .qe-row-folder {
-          font-size: 10px;
-          font-weight: 600;
-          color: #52525b;
-          background: #e4e4e7;
-          padding: 1px 6px;
-          border-radius: 4px;
-          flex-shrink: 0;
-        }
-        .qe-row.active .qe-row-folder {
-          background: #e4e4e7;
-          color: #3f3f46;
-        }
-        .qe-row-trigger {
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: 11px;
-          font-weight: 600;
-          color: #18181b;
-          background: #f4f4f5;
-          padding: 2px 7px;
-          border-radius: 6px;
-          flex-shrink: 0;
-        }
-        .qe-row.active .qe-row-trigger {
-          background: #18181b;
-          color: #ffffff;
-        }
         .qe-row-preview {
-          font-size: 12px;
+          grid-column: 1;
+          font-size: 13px;
           color: #71717a;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
+        }
+        .qe-row-trigger {
+          grid-column: 2;
+          grid-row: 1 / 3;
+          align-self: center;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 12px;
+          font-weight: 500;
+          color: #3f3f46;
+          background: #ffffff;
+          border: 1px solid #e4e4e7;
+          border-radius: 4px;
+          padding: 1px 7px;
+          white-space: nowrap;
         }
         .qe-preview-pane {
           display: flex;
           flex-direction: column;
+          min-height: 0;
           background: #fafafa;
-          overflow: hidden;
         }
         .qe-pv-header {
-          padding: 12px 16px 10px;
-          border-bottom: 1px solid #e4e4e7;
-          background: #ffffff;
-        }
-        .qe-pv-title-row {
           display: flex;
           align-items: center;
           justify-content: space-between;
+          gap: 12px;
+          padding: 20px 24px 0;
+        }
+        .qe-pv-meta {
+          display: flex;
+          align-items: center;
           gap: 8px;
-        }
-        .qe-pv-title {
-          font-size: 13.5px;
-          font-weight: 600;
-          color: #09090b;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-        .qe-pv-desc {
-          margin-top: 3px;
+          min-width: 0;
           font-size: 12px;
           color: #71717a;
-          line-height: 1.4;
+          white-space: nowrap;
+          overflow: hidden;
+        }
+        .qe-pv-trig {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .qe-pv-dot {
+          width: 3px;
+          height: 3px;
+          border-radius: 50%;
+          background: #a1a1aa;
+          flex-shrink: 0;
+        }
+        .qe-pv-note {
+          font-size: 12px;
+          color: #71717a;
+          white-space: nowrap;
+          flex-shrink: 0;
         }
         .qe-pv-body {
-          flex: 1 1 auto;
-          padding: 14px 16px;
+          flex: 1;
+          min-height: 0;
+          margin: 14px 24px 24px;
+          padding: 20px 22px;
           overflow-y: auto;
-          font-size: 13.5px;
-          line-height: 1.6;
-          color: #27272a;
+          background: #ffffff;
+          border: 1px solid #e4e4e7;
+          border-radius: 8px;
+          font-size: 14px;
+          line-height: 1.9;
+          color: #09090b;
           word-break: break-word;
+        }
+        .qe-pv-body b,
+        .qe-pv-body strong {
+          font-weight: 600;
         }
         .qe-pv-body a {
           color: #18181b;
           text-decoration: underline;
+          text-underline-offset: 2px;
         }
         .qe-pv-body ul,
         .qe-pv-body ol {
@@ -2556,68 +2616,105 @@
         .qe-pv-pill {
           display: inline-flex;
           align-items: center;
-          padding: 0 7px;
+          gap: 5px;
+          height: 24px;
+          padding: 0 8px;
           margin: 0 1px;
-          border-radius: 4px;
-          font-size: 12px;
-          font-weight: 600;
+          vertical-align: 1px;
+          line-height: 1;
+          font-size: 13px;
+          font-weight: 500;
+          color: #3f3f46;
           background: #f4f4f5;
-          color: #27272a;
           border: 1px solid #e4e4e7;
-          line-height: 1.5;
+          border-radius: 6px;
+        }
+        .qe-pv-pill svg {
+          color: #71717a;
+          flex-shrink: 0;
         }
         .qe-pv-pill-sync {
+          background: #ffffff;
           border-style: dashed;
         }
-        .qe-pv-pill-choice {
-          background: #fafafa;
-          color: #3f3f46;
-          border-color: #e4e4e7;
+        .qe-pv-placeholder {
+          color: #a1a1aa;
         }
-        .qe-pv-pill-toggle {
-          background: #fafafa;
-          color: #047857;
-          border-color: #e4e4e7;
-        }
-        .qe-pv-pill-link {
-          background: #fafafa;
-          color: #0369a1;
-          border-color: #e4e4e7;
-        }
-        .qe-pv-empty {
-          height: 100%;
+        .qe-empty-state {
+          flex: 1;
           display: flex;
+          flex-direction: column;
           align-items: center;
           justify-content: center;
-          color: #a1a1aa;
-          font-size: 12.5px;
-          padding: 20px;
+          gap: 12px;
+          padding: 24px;
           text-align: center;
-        }
-        .qe-empty {
-          padding: 28px 16px;
-          text-align: center;
-          font-size: 13px;
+          font-size: 14px;
           color: #71717a;
         }
-        .qe-footer {
-          padding: 9px 14px;
-          border-top: 1px solid #e4e4e7;
+        .qe-btn {
+          height: 32px;
+          padding: 0 12px;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 500;
+          color: #09090b;
           background: #ffffff;
+          border: 1px solid #e4e4e7;
+          border-radius: 6px;
+          cursor: pointer;
+        }
+        .qe-btn:hover {
+          background: #f4f4f5;
+        }
+        .qe-footer {
+          height: 48px;
+          flex-shrink: 0;
           display: flex;
           align-items: center;
           justify-content: space-between;
-          font-size: 11.5px;
+          gap: 16px;
+          padding: 0 20px;
+          border-top: 1px solid #e4e4e7;
+          background: #ffffff;
+          font-size: 12px;
           color: #71717a;
         }
-        .qe-kbd {
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: 10.5px;
-          background: #fafafa;
-          border: 1px solid #d4d4d8;
-          border-radius: 4px;
-          padding: 1px 5px;
+        .qe-keys {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          white-space: nowrap;
+        }
+        .qe-keys > span {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .qe-link {
+          padding: 0;
+          margin: 0;
+          font: inherit;
+          font-size: 12px;
+          font-weight: 500;
           color: #3f3f46;
+          background: none;
+          border: 0;
+          cursor: pointer;
+        }
+        .qe-link:hover {
+          text-decoration: underline;
+        }
+        .qe-row:focus-visible,
+        .qe-btn:focus-visible,
+        .qe-link:focus-visible {
+          outline: 2px solid #a1a1aa;
+          outline-offset: 2px;
+        }
+        @media (max-width: 560px) {
+          .qe-keys-nav {
+            display: none !important;
+          }
         }
       `;
 
@@ -2634,19 +2731,29 @@
 
       const icon = document.createElement("span");
       icon.className = "qe-search-icon";
-      icon.textContent = "⌕";
+      icon.innerHTML = PALETTE_ICONS.search;
 
       const searchInput = document.createElement("input");
       searchInput.type = "text";
       searchInput.className = "qe-search-input";
-      searchInput.placeholder = "Search snippets by name, shortcut, description, or folder...";
+      searchInput.placeholder = "Search shortcuts…";
       searchInput.autocomplete = "off";
+      searchInput.spellcheck = false;
+      searchInput.setAttribute("aria-label", "Search shortcuts");
 
-      const modePill = document.createElement("span");
-      modePill.className = "qe-mode-pill";
-      modePill.textContent = capturedContext ? "Insert" : "Copy to clipboard";
+      const escKbd = document.createElement("span");
+      escKbd.className = "qe-kbd";
+      escKbd.textContent = "Esc";
 
-      searchBar.append(icon, searchInput, modePill);
+      if (capturedContext) {
+        searchBar.append(icon, searchInput, escKbd);
+      } else {
+        // No text field focused: Enter copies instead of inserting, so say so.
+        const modeNote = document.createElement("span");
+        modeNote.className = "qe-mode-note";
+        modeNote.textContent = "Copies to clipboard";
+        searchBar.append(icon, searchInput, modeNote, escKbd);
+      }
 
       const splitWrap = document.createElement("div");
       splitWrap.className = "qe-split";
@@ -2662,14 +2769,29 @@
       const footer = document.createElement("div");
       footer.className = "qe-footer";
 
-      const hintLeft = document.createElement("span");
-      hintLeft.innerHTML = `<span class="qe-kbd">↑↓</span> navigate · <span class="qe-kbd">Enter</span> ${
-        capturedContext ? "insert" : "copy"
-      } · <span class="qe-kbd">Esc</span> close`;
+      const hintLeft = document.createElement("div");
+      hintLeft.className = "qe-keys";
+      hintLeft.innerHTML =
+        `<span class="qe-keys-nav"><span class="qe-kbd">↑</span><span class="qe-kbd">↓</span> navigate</span>` +
+        `<span><span class="qe-kbd">Enter</span> ${capturedContext ? "insert" : "copy"}</span>` +
+        `<span class="qe-keys-nav"><span class="qe-kbd">Esc</span> close</span>`;
+
+      const footRight = document.createElement("div");
+      footRight.className = "qe-keys";
 
       const countRight = document.createElement("span");
 
-      footer.append(hintLeft, countRight);
+      const manageLink = document.createElement("button");
+      manageLink.type = "button";
+      manageLink.className = "qe-link";
+      manageLink.textContent = "Manage shortcuts ↗";
+      manageLink.addEventListener("click", () => {
+        cancel();
+        openOptionsFromPage("");
+      });
+
+      footRight.append(countRight, manageLink);
+      footer.append(hintLeft, footRight);
       palette.append(searchBar, splitWrap, footer);
       backdrop.appendChild(palette);
       shadow.append(style, backdrop);
@@ -2696,114 +2818,156 @@
         return scored.map((item) => item.snippet);
       }
 
+      // Group by folder, like the Options list. With no query, folders are A–Z
+      // (Unfiled last); while searching, the folder with the best match comes first.
+      function groupByFolder(list, isSearching) {
+        const map = new Map();
+        list.forEach((snippet) => {
+          const name = typeof snippet.folder === "string" ? snippet.folder.trim() : "";
+          const key = name ? name.toLowerCase() : "__unfiled__";
+          if (!map.has(key)) map.set(key, { name: name || "Unfiled", isUnfiled: !name, items: [] });
+          map.get(key).items.push(snippet);
+        });
+        const groups = Array.from(map.values());
+        if (!isSearching) {
+          groups.sort((a, b) => {
+            if (a.isUnfiled !== b.isUnfiled) return a.isUnfiled ? 1 : -1;
+            return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+          });
+        }
+        return groups;
+      }
+
       function renderPreviewPane() {
         previewPane.innerHTML = "";
         const active = filtered[selectedIndex];
-        if (!active) {
-          const emptyPv = document.createElement("div");
-          emptyPv.className = "qe-pv-empty";
-          emptyPv.textContent = "Select a snippet to preview its contents.";
-          previewPane.appendChild(emptyPv);
-          return;
-        }
+        if (!active) return;
 
         const pvHeader = document.createElement("div");
         pvHeader.className = "qe-pv-header";
 
-        const pvTitleRow = document.createElement("div");
-        pvTitleRow.className = "qe-pv-title-row";
-
-        const pvTitle = document.createElement("div");
-        pvTitle.className = "qe-pv-title";
-        pvTitle.textContent = active.label || active.trigger;
-
-        const pvTrig = document.createElement("span");
-        pvTrig.className = "qe-row-trigger";
-        pvTrig.textContent = active.trigger;
-
-        pvTitleRow.append(pvTitle, pvTrig);
-        pvHeader.appendChild(pvTitleRow);
-
-        if (active.description) {
-          const pvDesc = document.createElement("div");
-          pvDesc.className = "qe-pv-desc";
-          pvDesc.textContent = active.description;
-          pvHeader.appendChild(pvDesc);
+        const meta = document.createElement("div");
+        meta.className = "qe-pv-meta";
+        const folderName = typeof active.folder === "string" && active.folder.trim();
+        if (folderName) {
+          const f = document.createElement("span");
+          f.textContent = folderName;
+          const dot = document.createElement("span");
+          dot.className = "qe-pv-dot";
+          meta.append(f, dot);
         }
+        const trig = document.createElement("span");
+        trig.className = "qe-pv-trig";
+        trig.textContent = active.trigger;
+        meta.appendChild(trig);
+
+        const note = document.createElement("div");
+        note.className = "qe-pv-note";
+        const fieldCount = countPaletteFields(active);
+        note.textContent = fieldCount
+          ? `${fieldCount} field${fieldCount === 1 ? "" : "s"} to fill after ${capturedContext ? "insert" : "copy"}`
+          : capturedContext
+            ? "Inserts instantly"
+            : "Copies instantly";
+
+        pvHeader.append(meta, note);
 
         const pvBody = document.createElement("div");
         pvBody.className = "qe-pv-body";
-        pvBody.innerHTML = renderPalettePreviewHtml(active) || '<span style="color:#a1a1aa">(empty snippet)</span>';
+        pvBody.innerHTML =
+          renderPalettePreviewHtml(active) || '<span class="qe-pv-placeholder">This shortcut is empty.</span>';
 
         previewPane.append(pvHeader, pvBody);
       }
 
+      function renderEmptyState(query) {
+        const wrap = document.createElement("div");
+        wrap.className = "qe-empty-state";
+        const msg = document.createElement("div");
+        msg.textContent = snippets.length === 0 ? "You don't have any active shortcuts yet." : `No shortcuts match “${query}”`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "qe-btn";
+        btn.textContent = "Create shortcut";
+        btn.addEventListener("click", () => {
+          cancel();
+          openOptionsFromPage(query ? `#new?name=${encodeURIComponent(query)}` : "#new");
+        });
+        wrap.append(msg, btn);
+        resultsEl.appendChild(wrap);
+      }
+
       function renderResults() {
-        filtered = getFilteredSnippets(searchInput.value);
+        const query = searchInput.value.trim();
+        const groups = groupByFolder(getFilteredSnippets(query), Boolean(query));
+        filtered = groups.flatMap((g) => g.items);
         if (selectedIndex >= filtered.length) selectedIndex = Math.max(0, filtered.length - 1);
         resultsEl.innerHTML = "";
-        countRight.textContent = `${filtered.length} snippet${filtered.length === 1 ? "" : "s"}`;
+        countRight.textContent = `${filtered.length} shortcut${filtered.length === 1 ? "" : "s"}`;
 
         if (filtered.length === 0) {
-          const empty = document.createElement("div");
-          empty.className = "qe-empty";
-          empty.textContent =
-            snippets.length === 0
-              ? "No enabled snippets yet. Click the QuickExpand toolbar icon to add one."
-              : "No snippets match your search.";
-          resultsEl.appendChild(empty);
+          splitWrap.classList.add("is-empty");
+          renderEmptyState(query);
           renderPreviewPane();
           return;
         }
+        splitWrap.classList.remove("is-empty");
 
-        filtered.forEach((snippet, idx) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "qe-row" + (idx === selectedIndex ? " active" : "");
-
-          const top = document.createElement("div");
-          top.className = "qe-row-top";
-
-          const titleWrap = document.createElement("div");
-          titleWrap.className = "qe-row-title-wrap";
-
-          const labelEl = document.createElement("span");
-          labelEl.className = "qe-row-label";
-          labelEl.textContent = snippet.label || snippet.trigger;
-          titleWrap.appendChild(labelEl);
-
-          if (snippet.folder) {
-            const folderEl = document.createElement("span");
-            folderEl.className = "qe-row-folder";
-            folderEl.textContent = snippet.folder;
-            titleWrap.appendChild(folderEl);
+        // Skip the header when nothing is in a folder; a lone "Unfiled" label is noise.
+        const showHeaders = !(groups.length === 1 && groups[0].isUnfiled);
+        let idx = 0;
+        groups.forEach((group) => {
+          const groupEl = document.createElement("div");
+          groupEl.className = "qe-group";
+          if (showHeaders) {
+            const h = document.createElement("div");
+            h.className = "qe-group-h";
+            const name = document.createElement("span");
+            name.textContent = group.name;
+            const count = document.createElement("span");
+            count.className = "qe-group-count";
+            count.textContent = String(group.items.length);
+            h.append(name, count);
+            groupEl.appendChild(h);
           }
 
-          const triggerEl = document.createElement("span");
-          triggerEl.className = "qe-row-trigger";
-          triggerEl.textContent = snippet.trigger;
+          group.items.forEach((snippet) => {
+            const rowIdx = idx;
+            idx += 1;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.tabIndex = -1;
+            btn.className = "qe-row" + (rowIdx === selectedIndex ? " active" : "");
 
-          top.append(titleWrap, triggerEl);
+            const labelEl = document.createElement("span");
+            labelEl.className = "qe-row-label";
+            labelEl.textContent = snippet.label || snippet.trigger;
 
-          const preview = document.createElement("div");
-          preview.className = "qe-row-preview";
-          preview.textContent =
-            (snippet.description && snippet.description.trim()) ||
-            (snippet.body || "").replace(/\s+/g, " ").trim() ||
-            "(empty)";
+            const triggerEl = document.createElement("span");
+            triggerEl.className = "qe-row-trigger";
+            triggerEl.textContent = snippet.trigger;
 
-          btn.append(top, preview);
-          btn.addEventListener("mouseenter", () => {
-            if (selectedIndex !== idx) {
-              selectedIndex = idx;
-              updateActiveClass();
-            }
+            const preview = document.createElement("span");
+            preview.className = "qe-row-preview";
+            preview.textContent =
+              (snippet.description && snippet.description.trim()) ||
+              (snippet.body || "").replace(/\s+/g, " ").trim() ||
+              "(empty)";
+
+            btn.append(labelEl, triggerEl, preview);
+            btn.addEventListener("mouseenter", () => {
+              if (selectedIndex !== rowIdx) {
+                selectedIndex = rowIdx;
+                updateActiveClass();
+              }
+            });
+            btn.addEventListener("mousedown", (e) => {
+              e.preventDefault();
+              choose(snippet);
+            });
+            groupEl.appendChild(btn);
           });
-          btn.addEventListener("mousedown", (e) => {
-            e.preventDefault();
-            choose(snippet);
-          });
-          resultsEl.appendChild(btn);
+          resultsEl.appendChild(groupEl);
         });
 
         renderPreviewPane();
@@ -2845,6 +3009,8 @@
       activePaletteClose = cancel;
 
       function onKeyDown(e) {
+        // Don't act on keys that confirm an IME composition (Japanese, Chinese, Korean input)
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();

@@ -19,7 +19,6 @@
       --accent-border: #e4e4e7;
       --danger: #dc2626;
       --danger-soft: #fef2f2;
-      --success: #16a34a;
       --warning-bg: #fef3c7;
       --warning-text: #92400e;
       --radius: 8px;
@@ -229,7 +228,6 @@
       width: 14px;
       height: 14px;
     }
-
 
     .pane-count {
       display: inline-flex;
@@ -622,81 +620,7 @@
       }
     }
 
-    .editor-surface {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      overflow: visible;
-    }
-
-    .editor-topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      padding: 14px 20px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .editor-topbar-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .editor-topbar-left h2 {
-      margin: 0;
-      font-size: 14.5px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .editor-topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .editor-meta {
-      padding: 16px 20px 14px;
-      border-bottom: 1px solid var(--border);
-      background: var(--surface-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .meta-row-primary {
-      display: grid;
-      grid-template-columns: minmax(0, 1.3fr) 150px 88px 180px;
-      gap: 10px;
-      align-items: end;
-    }
-
     @media (max-width: 780px) {
-      .meta-row-primary {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-
-    .meta-field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .meta-field label {
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
     }
 
     .trigger-input-group {
@@ -746,47 +670,12 @@
       color: var(--text);
     }
 
-    .description-input {
-      border: 1px solid transparent;
-      background: transparent;
-      border-radius: 6px;
-      padding: 5px 8px;
-      font: 13px/1.4 inherit;
-      color: var(--text);
-      width: 100%;
-      outline: none;
-      transition: background 120ms, border-color 120ms;
-    }
-
-    .description-input:hover {
-      background: var(--surface-subtle);
-      border-color: var(--border);
-    }
-
-    .description-input:focus {
-      background: #ffffff;
-      border-color: var(--ring);
-      box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.5);
-    }
-
-    .description-input::placeholder {
-      color: #a1a1aa;
-    }
-
     /* WYSIWYG Body Area */
     .wysiwyg-wrap {
       position: relative;
       display: flex;
       flex-direction: column;
       background: #ffffff;
-    }
-
-    .wysiwyg-mode-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 20px 4px;
-      gap: 10px;
     }
 
     .body-stats {
@@ -984,13 +873,6 @@
       background: #fafafa;
     }
 
-    .toolbar-group {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-
     .tb-divider {
       width: 1px;
       height: 20px;
@@ -1029,44 +911,6 @@
       color: var(--accent);
     }
 
-    .tb-btn-primary {
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: var(--accent);
-      padding: 0 11px;
-      font-size: 12.5px;
-    }
-
-    .tb-btn-primary:hover {
-      background: #f4f4f5;
-      border-color: #d4d4d8;
-      color: var(--accent-hover);
-    }
-
-    .tb-btn-more {
-      border: 1px solid var(--border-strong);
-      background: #ffffff;
-      color: #3f3f46;
-      padding: 0 10px;
-      font-size: 12.5px;
-    }
-
-    .tb-btn-more:hover {
-      background: var(--surface-subtle);
-      border-color: var(--accent-border);
-      color: var(--accent);
-    }
-
-    .editor-status-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 12px;
-      padding: 0 4px;
-    }
-
     .error-msg {
       color: var(--danger);
       font-size: 12.5px;
@@ -1078,34 +922,7 @@
       font-size: 12px;
       color: var(--text-muted);
     }
-    /* Popovers (Input Field Builder, + More menu, Link builder) */
-    .popover-menu {
-      position: fixed;
-      z-index: 2000;
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      box-shadow: var(--shadow-lg);
-      padding: 6px;
-      min-width: 240px;
-      max-width: 310px;
-      display: none;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .popover-menu.open {
-      display: flex;
-    }
-
-    .popover-section-title {
-      font-size: 10.5px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      padding: 6px 10px 3px;
-    }
+    /* Shortcut list inside the insert panel */
 
     .popover-item {
       appearance: none;
@@ -1134,12 +951,6 @@
       font-size: 11px;
       color: var(--text-muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-
-    .popover-divider {
-      height: 1px;
-      background: var(--border);
-      margin: 4px 6px;
     }
 
     .popover-scroll {
@@ -1361,233 +1172,8 @@
     }
 
     /* Sandbox Mad Libs & Palette Modals */
-    .sb-madlibs-card {
-      width: 100%;
-      max-width: 600px;
-      max-height: 82vh;
-      background: #ffffff;
-      border-radius: 8px;
-      box-shadow: var(--shadow-lg);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .sb-madlibs-body {
-      padding: 18px 20px;
-      overflow-y: auto;
-      font-size: 14.5px;
-      line-height: 1.9;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .sb-inline-input {
-      display: inline-block;
-      min-width: 72px;
-      max-width: 100%;
-      padding: 2px 8px;
-      margin: 0 2px;
-      border: 1.5px solid #e4e4e7;
-      border-radius: 6px;
-      background: #f4f4f5;
-      color: #09090b;
-      font: 13.5px/1.4 inherit;
-      font-weight: 600;
-      outline: none;
-    }
-
-    .sb-inline-input:focus {
-      background: #ffffff;
-      border-color: var(--ring);
-      box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.5);
-    }
-
-    .sb-inline-input.synced {
-      border-style: dashed;
-      border-color: #71717a;
-    }
-
-    .sb-inline-select {
-      display: inline-block;
-      padding: 2px 8px;
-      margin: 0 2px;
-      border: 1.5px solid #e4e4e7;
-      border-radius: 6px;
-      background: #fafafa;
-      color: #0e7490;
-      font: 13.5px/1.4 inherit;
-      font-weight: 600;
-      outline: none;
-    }
-
-    .sb-inline-textarea {
-      display: block;
-      width: 100%;
-      min-height: 62px;
-      margin: 6px 0;
-      padding: 8px 10px;
-      border: 1.5px solid #e4e4e7;
-      border-radius: 6px;
-      background: #fafafa;
-      font: 13.5px/1.45 inherit;
-      color: var(--text);
-      outline: none;
-      resize: vertical;
-    }
-
-    .sb-inline-textarea:focus {
-      background: #ffffff;
-      border-color: var(--ring);
-      box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.5);
-    }
-
-    .sb-inline-toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 2px 9px;
-      margin: 2px 2px;
-      border-radius: 6px;
-      border: 1px solid #e4e4e7;
-      background: #fafafa;
-      color: #15803d;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .sb-inline-toggle.unchecked {
-      background: #fafafa;
-      border-color: var(--border-strong);
-      color: var(--text-muted);
-      text-decoration: line-through;
-    }
-
-    .sb-palette-box {
-      width: 100%;
-      max-width: 720px;
-      background: #ffffff;
-      border-radius: 8px;
-      box-shadow: var(--shadow-lg);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      max-height: 74vh;
-    }
-
-    .sb-palette-search {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 15px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .sb-palette-search input {
-      flex: 1;
-      border: none;
-      outline: none;
-      font-size: 14px;
-      color: var(--text);
-      background: transparent;
-    }
-
-    .sb-palette-split {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      min-height: 280px;
-      max-height: 400px;
-      overflow: hidden;
-    }
 
     @media (max-width: 620px) {
-      .sb-palette-split {
-        grid-template-columns: 1fr;
-      }
-      .sb-palette-preview-pane {
-        display: none;
-      }
-    }
-
-    .sb-palette-results {
-      overflow-y: auto;
-      padding: 6px;
-      border-right: 1px solid var(--border);
-    }
-
-    .sb-palette-preview-pane {
-      padding: 14px 16px;
-      overflow-y: auto;
-      background: #fafafa;
-      font-size: 13px;
-      line-height: 1.65;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .sb-palette-row {
-      width: 100%;
-      text-align: left;
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: 6px;
-      padding: 8px 10px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-
-    .sb-palette-row:hover,
-    .sb-palette-row.active {
-      background: #f4f4f5;
-      border-color: #e4e4e7;
-    }
-
-    .sb-palette-row-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .sb-palette-row-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .sb-palette-folder {
-      font-size: 10.5px;
-      font-weight: 600;
-      color: #52525b;
-      background: #e4e4e7;
-      padding: 1px 6px;
-      border-radius: 4px;
-    }
-
-    .sb-palette-preview {
-      font-size: 12px;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .sb-palette-footer {
-      padding: 8px 14px;
-      border-top: 1px solid var(--border);
-      background: #fafafa;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11.5px;
-      color: var(--text-muted);
     }
 
     .toast {
@@ -2158,7 +1744,6 @@
               <h3 class="insert-section-title">Fill-in fields<span class="info-dot" title="You fill these in when the shortcut expands"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
               <div class="chip-row">
                 <button type="button" class="chip" data-open-field="fill">Text field<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
-                <button type="button" class="chip" data-open-field="name">Name<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-open-field="note">Long text<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-open-field="choice">Multiple choice<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-open-field="toggle">Optional block<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
@@ -2166,12 +1751,11 @@
               </div>
             </section>
             <section class="insert-section">
-              <h3 class="insert-section-title">Date &amp; time<span class="info-dot" title="Date picker lets you choose a date each time. Date and Date &amp; time fill in automatically; click them to pick which day (e.g. next Friday) or show just the day, month or year"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
+              <h3 class="insert-section-title">Date &amp; time<span class="info-dot" title="Date picker lets you choose a date each time. Date fills in automatically; click it to pick which day (e.g. next Friday) or show the day, month, year or date &amp; time. Time inserts the current time"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
               <div class="chip-row">
                 <button type="button" class="chip" data-open-field="datepick">Date picker<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-open-date="date">Date<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
                 <button type="button" class="chip" data-insert-token="{{time}}">Time<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
-                <button type="button" class="chip" data-open-date="datetime">Date &amp; time<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
               </div>
             </section>
             <section class="insert-section">
@@ -2183,7 +1767,7 @@
             </section>
             <section class="insert-section">
               <h3 class="insert-section-title">Another shortcut<span class="info-dot" title="Insert the full text of another saved shortcut"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
-              <div class="popover-scroll" id="more-nest-list"></div>
+              <div class="popover-scroll" id="nest-list"></div>
             </section>
                 </aside>
               </div>
@@ -2199,7 +1783,7 @@
               <h1>Test Sandbox</h1>
               <p>Try your triggers, inline Mad Libs fill-in modal, instant Backspace undo, and split-pane Command Palette.</p>
             </div>
-            <button type="button" class="btn btn-secondary" id="btn-sandbox-palette">Open Palette (Alt+Shift+E)</button>
+            <button type="button" class="btn btn-secondary" id="btn-sandbox-palette">Open Palette (<span class="js-palette-key">Alt+Shift+E</span>)</button>
           </div>
 
           <div class="card">
@@ -2303,7 +1887,7 @@
                 <div class="field-stack" style="justify-content:center;">
                   <label>Command Palette Shortcut</label>
                   <p class="help-hint" style="margin:2px 0 0;">
-                    Press <span class="shortcut-kbd">Alt+Shift+E</span> on any webpage. Customize at <span class="shortcut-kbd">chrome://extensions/shortcuts</span>.
+                    Press <span class="shortcut-kbd js-palette-key">Alt+Shift+E</span> on any webpage. Customize at <span class="shortcut-kbd">chrome://extensions/shortcuts</span>.
                   </p>
                 </div>
               </div>
@@ -2353,48 +1937,47 @@
     </div>
 
     <footer class="app-hint">
-      Press <span class="shortcut-kbd">Alt+Shift+E</span> on any site to open the Command Palette
+      Press <span class="shortcut-kbd js-palette-key">Alt+Shift+E</span> on any site to open the Command Palette
     </footer>
   </div>
 
-  <!-- Input Field Builder / Pill Editor Modal -->
+  <!-- Field Builder / Pill Editor Modal -->
   <div class="modal-backdrop" id="field-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="field-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="field-modal-title">Insert Input Field</h3>
+        <h3 id="field-modal-title">Add field</h3>
         <button type="button" class="btn btn-ghost btn-sm" id="field-modal-close" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
         <div class="field-stack">
-          <label>Field Type</label>
+          <label>Field type</label>
           <div class="field-type-grid" id="field-type-grid">
-            <button type="button" class="field-type-btn active" data-field-type="fill">Short Text</button>
-            <button type="button" class="field-type-btn" data-field-type="name">Name</button>
-            <button type="button" class="field-type-btn" data-field-type="note">Multi-line</button>
-            <button type="button" class="field-type-btn" data-field-type="choice">Dropdown</button>
-            <button type="button" class="field-type-btn" data-field-type="toggle">Toggle Block</button>
-            <button type="button" class="field-type-btn" data-field-type="link">Link Prompt</button>
-            <button type="button" class="field-type-btn" data-field-type="datepick">Date Picker</button>
+            <button type="button" class="field-type-btn active" data-field-type="fill">Text field</button>
+            <button type="button" class="field-type-btn" data-field-type="note">Long text</button>
+            <button type="button" class="field-type-btn" data-field-type="choice">Multiple choice</button>
+            <button type="button" class="field-type-btn" data-field-type="toggle">Optional block</button>
+            <button type="button" class="field-type-btn" data-field-type="link">Link prompt</button>
+            <button type="button" class="field-type-btn" data-field-type="datepick">Date picker</button>
           </div>
         </div>
 
         <div class="field-stack" id="fm-row-label">
-          <label for="fm-label">Placeholder / Field Name</label>
+          <label for="fm-label">Label</label>
           <input type="text" id="fm-label" class="input" placeholder="e.g., Customer Name, Topic, Action Items" />
         </div>
 
         <div class="field-stack" id="fm-row-fallback">
-          <label for="fm-fallback">Default / Fallback Value (optional)</label>
+          <label for="fm-fallback">Default value (optional)</label>
           <input type="text" id="fm-fallback" class="input" placeholder="Used if left blank (e.g., there)" />
         </div>
 
         <div class="field-stack" id="fm-row-options" style="display:none;">
-          <label for="fm-options">Dropdown Options (one per line or separated by |)</label>
+          <label for="fm-options">Choices (one per line or separated by |)</label>
           <textarea id="fm-options" class="textarea" style="min-height:84px;" placeholder="Warm&#10;Direct&#10;Casual"></textarea>
         </div>
 
         <div class="field-stack" id="fm-row-toggle-text" style="display:none;">
-          <label for="fm-toggle-text">Optional Text to Include</label>
+          <label for="fm-toggle-text">Text to include when ticked</label>
           <textarea id="fm-toggle-text" class="textarea" style="min-height:76px;" placeholder="Let me know if you need anything else!"></textarea>
         </div>
 
@@ -2431,7 +2014,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="field-modal-cancel">Cancel</button>
-        <button type="button" class="btn btn-primary" id="field-modal-submit">Insert Field</button>
+        <button type="button" class="btn btn-primary" id="field-modal-submit">Add field</button>
       </div>
     </div>
   </div>
