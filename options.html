@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>QuickExpand — Snippet Manager</title>
+  <title>QuickExpand — Shortcuts</title>
   <style>
     :root {
       --bg: #ffffff;
@@ -1224,7 +1224,7 @@
       font-style: italic;
     }
 
-    /* Sandbox Mad Libs & Palette Modals */
+    /* Sandbox prompt modal & palette */
 
     @media (max-width: 620px) {
     }
@@ -1645,7 +1645,7 @@
     <div class="workspace">
       <section class="view-panel active" id="view-shortcuts" role="tabpanel">
         <div class="shortcuts-split">
-          <aside class="snippets-pane" aria-label="Snippet list">
+          <aside class="snippets-pane" aria-label="Shortcut list">
             <div class="snippets-pane-header">
               <div class="snippets-pane-top">
                 <h2>Shortcuts<span class="pane-count" id="snippet-count">0</span></h2>
@@ -1656,7 +1656,7 @@
                 id="search-input"
                 class="input"
                 placeholder="Search name, trigger, description..."
-                aria-label="Search snippets"
+                aria-label="Search shortcuts"
               />
             </div>
             <ul class="snippet-list" id="snippet-list"></ul>
@@ -1834,7 +1834,7 @@
             <div>
               <button type="button" class="back-link" data-view="shortcuts">← Back to shortcuts</button>
               <h1>Test Sandbox</h1>
-              <p>Try your triggers, inline Mad Libs fill-in modal, instant Backspace undo, and split-pane Command Palette.</p>
+              <p>Try your shortcuts before using them on real sites. Type a trigger to expand it, fill in any fields, then press Backspace to undo. You can also open the command palette from here.</p>
             </div>
             <button type="button" class="btn btn-secondary" id="btn-sandbox-palette">Open Palette (<span class="js-palette-key">Alt+Shift+E</span>)</button>
           </div>
@@ -1847,21 +1847,21 @@
             <div class="card-body">
               <div class="playground-grid">
                 <div class="field-stack">
-                  <label for="sandbox-textarea">Plain Textarea</label>
+                  <label for="sandbox-textarea">Plain text box</label>
                   <textarea
                     id="sandbox-textarea"
                     class="input"
                     style="min-height:170px;resize:vertical;"
-                    placeholder="Type a trigger like /date or /meet here..."
+                    placeholder="Type a trigger like /date or /meet..."
                   ></textarea>
                 </div>
                 <div class="field-stack">
-                  <label for="sandbox-ce">Rich ContentEditable Area (Gmail / Docs style)</label>
+                  <label for="sandbox-ce">Rich text box (like Gmail or Google Docs)</label>
                   <div
                     id="sandbox-ce"
                     class="ce-sandbox"
                     contenteditable="true"
-                    data-placeholder="Type a trigger like /sig, /meet, or /bug here to see bold, underline, lists & links..."
+                    data-placeholder="Type a trigger like /sig, /meet or /bug to see formatting, lists and links..."
                   ></div>
                 </div>
               </div>

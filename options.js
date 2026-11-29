@@ -1937,7 +1937,7 @@
       return;
     }
     if (!body.trim()) {
-      setFormError("Please enter snippet content.");
+      setFormError("Please add some content to this shortcut.");
       if (editorMode === "visual") els.wysiwygEditor.focus();
       else els.fieldBody.focus();
       return;
@@ -3044,7 +3044,7 @@
     sbLastExpansion = null;
     return false;
   }
-  // ---- Sandbox Inline Mad Libs Prompt Modal & Split-Pane Command Palette ----
+  // ---- Sandbox prompt modal & command palette ----
   function sbOpenPromptModal(snippet, staticResolvedTemplate, occurrences) {
     return new Promise((resolve) => {
       sbModalOpen = true;
