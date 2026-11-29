@@ -11,8 +11,6 @@ Place these 5 extension files in a single folder (for example, `quickexpand/`):
 - `content.js` — Listens for triggers across web pages and iframes, enforces per-site pause rules, resolves variables/nested snippets, renders the inline fill-in-the-blank prompt modal & split-pane Command Palette in isolated Shadow DOM, and handles Instant Undo
 - `options.html` & `options.js` — Full snippet workspace with visual WYSIWYG editor, inline variable pills, bottom-docked formatting toolbar, folder sidebar, settings & site blocklist, JSON import/export, and an interactive Test Sandbox
 
-*(Note: If upgrading from an earlier build, you can delete the old `popup.html` and `popup.js` files from your extension folder — clicking the toolbar icon now opens the Options workspace directly.)*
-
 ## Installation (Chrome / Edge / Brave)
 
 1. Put `manifest.json`, `background.js`, `content.js`, `options.html`, and `options.js` into one folder.

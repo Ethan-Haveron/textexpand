@@ -444,7 +444,7 @@
     const candidates = snippets.filter((s) => s.id !== activeSnippetId && s.trigger);
     if (candidates.length === 0) {
       const empty = document.createElement("div");
-      empty.style.cssText = "padding:6px 10px;font-size:12px;color:#64748b;font-style:italic;";
+      empty.style.cssText = "padding:6px 10px;font-size:12px;color:#71717a;font-style:italic;";
       empty.textContent = "Save another shortcut to nest it";
       els.moreNestList.appendChild(empty);
       return;
@@ -2659,7 +2659,7 @@
       header.className = "modal-header";
       header.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <h3 style="margin:0;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(snippet.label || snippet.trigger)}</h3>
+          <h3 style="margin:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(snippet.label || snippet.trigger)}</h3>
           <span class="trigger-badge">${escapeHtml(snippet.trigger)}</span>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" data-sb-close="1" aria-label="Close">✕</button>
@@ -2677,8 +2677,8 @@
 
       const docBox = document.createElement("div");
       docBox.style.cssText =
-        "background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px 18px;" +
-        "font-size:14px;line-height:1.85;color:#0f172a;white-space:pre-wrap;word-break:break-word;";
+        "background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:16px 18px;" +
+        "font-size:14px;line-height:1.85;color:#09090b;white-space:pre-wrap;word-break:break-word;";
 
       // Group controls by fieldKey so synced inputs mirror each other in real time
       const controlsByKey = new Map();
@@ -2726,8 +2726,8 @@
         cursor = occ.index + occ.length;
 
         const baseStyle =
-          "font:inherit;font-size:13.5px;line-height:1.4;color:#0f172a;background:#ffffff;" +
-          `border:1.5px ${occ.synced ? "dashed #6366f1" : "solid #a5b4fc"};` +
+          "font:inherit;font-size:13.5px;line-height:1.4;color:#09090b;background:#ffffff;" +
+          `border:1.5px ${occ.synced ? "dashed #71717a" : "solid #d4d4d8"};` +
           "border-radius:6px;padding:2px 8px;margin:0 2px;vertical-align:baseline;outline:none;" +
           "transition:border-color 0.12s,box-shadow 0.12s;";
 
@@ -2737,14 +2737,14 @@
           ta.placeholder = occ.fallback ? `${occ.label} (${occ.fallback})` : occ.label;
           ta.style.cssText =
             "display:block;width:100%;margin:6px 0;padding:8px 10px;font:inherit;font-size:13.5px;" +
-            `line-height:1.5;color:#0f172a;background:#fff;border:1.5px ${occ.synced ? "dashed #6366f1" : "solid #a5b4fc"};` +
-            "border-radius:8px;resize:vertical;outline:none;";
+            `line-height:1.5;color:#09090b;background:#fff;border:1.5px ${occ.synced ? "dashed #71717a" : "solid #d4d4d8"};` +
+            "border-radius:6px;resize:vertical;outline:none;";
           ta.addEventListener("input", () => syncSiblings(occ.fieldKey, ta, ta.value));
           registerControl(occ.fieldKey, ta);
           docBox.appendChild(ta);
         } else if (occ.fieldType === "choice") {
           const sel = document.createElement("select");
-          sel.style.cssText = baseStyle + "cursor:pointer;background:#ecfeff;border-color:#06b6d4;";
+          sel.style.cssText = baseStyle + "cursor:pointer;background:#fafafa;border-color:#d4d4d8;";
           occ.options.forEach((opt) => {
             const o = document.createElement("option");
             o.value = opt;
@@ -2759,19 +2759,19 @@
           const wrap = document.createElement("label");
           wrap.style.cssText =
             "display:inline-flex;align-items:center;gap:6px;padding:2px 9px;margin:2px 2px;" +
-            "background:#f0fdf4;border:1px solid #86efac;border-radius:7px;cursor:pointer;vertical-align:middle;";
+            "background:#fafafa;border:1px solid #d4d4d8;border-radius:6px;cursor:pointer;vertical-align:middle;";
 
           const cb = document.createElement("input");
           cb.type = "checkbox";
           cb.checked = Boolean(values[occ.fieldKey]);
-          cb.style.accentColor = "#16a34a";
+          cb.style.accentColor = "#18181b";
 
           const txt = document.createElement("span");
           txt.style.cssText = "font-size:12.5px;font-weight:600;color:#166534;";
           txt.textContent = occ.label;
 
           const preview = document.createElement("span");
-          preview.style.cssText = "font-size:12px;color:#475569;font-style:italic;";
+          preview.style.cssText = "font-size:12px;color:#52525b;font-style:italic;";
           preview.textContent = occ.toggleText ? `— "${occ.toggleText.slice(0, 42)}${occ.toggleText.length > 42 ? "…" : ""}"` : "";
           preview.style.opacity = cb.checked ? "1" : "0.45";
 
@@ -2786,7 +2786,7 @@
           const group = document.createElement("span");
           group.style.cssText =
             "display:inline-flex;align-items:center;gap:4px;padding:2px 6px;margin:2px;" +
-            "background:#fdf4ff;border:1.5px solid #e879f9;border-radius:7px;vertical-align:baseline;";
+            "background:#fafafa;border:1.5px solid #d4d4d8;border-radius:6px;vertical-align:baseline;";
 
           const textInput = document.createElement("input");
           textInput.type = "text";
@@ -2828,11 +2828,11 @@
           input.style.cssText = baseStyle;
           autoSizeInlineInput(input);
           input.addEventListener("focus", () => {
-            input.style.borderColor = "#4f46e5";
-            input.style.boxShadow = "0 0 0 3px rgba(79,70,229,0.14)";
+            input.style.borderColor = "#a1a1aa";
+            input.style.boxShadow = "0 0 0 3px rgba(161, 161, 170, 0.5)";
           });
           input.addEventListener("blur", () => {
-            input.style.borderColor = occ.synced ? "#6366f1" : "#a5b4fc";
+            input.style.borderColor = occ.synced ? "#71717a" : "#d4d4d8";
             input.style.boxShadow = "none";
           });
           input.addEventListener("input", () => {
@@ -2949,17 +2949,17 @@
 
       const dialog = document.createElement("div");
       dialog.style.cssText =
-        "width:100%;max-width:780px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;" +
-        "box-shadow:0 24px 60px rgba(15,23,42,0.28);overflow:hidden;display:flex;flex-direction:column;";
+        "width:100%;max-width:780px;background:#fff;border:1px solid #e4e4e7;border-radius:8px;" +
+        "box-shadow:0 10px 15px -3px rgba(0,0,0,0.1),0 4px 6px -4px rgba(0,0,0,0.1);overflow:hidden;display:flex;flex-direction:column;";
 
       const searchBar = document.createElement("div");
-      searchBar.style.cssText = "padding:12px 14px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:10px;";
+      searchBar.style.cssText = "padding:12px 14px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;gap:10px;";
 
       const searchInput = document.createElement("input");
       searchInput.type = "text";
       searchInput.placeholder = "Search shortcuts by name, trigger, description, or folder...";
       searchInput.style.cssText =
-        "flex:1;border:none;outline:none;font-size:14.5px;font-family:inherit;color:#0f172a;background:transparent;";
+        "flex:1;border:none;outline:none;font-size:14.5px;font-family:inherit;color:#09090b;background:transparent;";
 
       const escBadge = document.createElement("span");
       escBadge.className = "shortcut-kbd";
@@ -2971,16 +2971,16 @@
       split.style.cssText = "display:grid;grid-template-columns:280px 1fr;height:360px;";
 
       const listEl = document.createElement("div");
-      listEl.style.cssText = "border-right:1px solid #e2e8f0;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:3px;";
+      listEl.style.cssText = "border-right:1px solid #e4e4e7;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:3px;";
 
       const previewPane = document.createElement("div");
-      previewPane.style.cssText = "padding:16px 18px;overflow-y:auto;background:#f8fafc;display:flex;flex-direction:column;gap:10px;";
+      previewPane.style.cssText = "padding:16px 18px;overflow-y:auto;background:#fafafa;display:flex;flex-direction:column;gap:10px;";
 
       split.append(listEl, previewPane);
 
       const footer = document.createElement("div");
       footer.style.cssText =
-        "padding:8px 14px;border-top:1px solid #e2e8f0;background:#fff;font-size:11.5px;color:#64748b;" +
+        "padding:8px 14px;border-top:1px solid #e4e4e7;background:#fff;font-size:11.5px;color:#71717a;" +
         "display:flex;justify-content:space-between;";
       footer.innerHTML = `<span>↑↓ Navigate · Enter Insert</span><span>QuickExpand Command Palette</span>`;
 
@@ -3001,17 +3001,17 @@
       const renderPreview = () => {
         const current = matches[selectedIdx];
         if (!current) {
-          previewPane.innerHTML = `<div style="color:#64748b;font-size:13px;padding-top:40px;text-align:center;">No matching shortcut</div>`;
+          previewPane.innerHTML = `<div style="color:#71717a;font-size:13px;padding-top:40px;text-align:center;">No matching shortcut</div>`;
           return;
         }
         const metaLine = [current.folder, current.description].filter(Boolean).join(" · ");
         previewPane.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <strong style="font-size:14.5px;color:#0f172a;">${escapeHtml(current.label || current.trigger)}</strong>
+            <strong style="font-size:14.5px;color:#09090b;">${escapeHtml(current.label || current.trigger)}</strong>
             <span class="trigger-badge">${escapeHtml(current.trigger)}</span>
           </div>
-          ${metaLine ? `<div style="font-size:12px;color:#64748b;">${escapeHtml(metaLine)}</div>` : ""}
-          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:9px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:#1e293b;">
+          ${metaLine ? `<div style="font-size:12px;color:#71717a;">${escapeHtml(metaLine)}</div>` : ""}
+          <div style="background:#fff;border:1px solid #e4e4e7;border-radius:6px;padding:12px 14px;font-size:13.5px;line-height:1.65;color:#27272a;">
             ${sbRenderPalettePreviewHtml(current)}
           </div>
         `;
@@ -3030,7 +3030,7 @@
         listEl.innerHTML = "";
 
         if (matches.length === 0) {
-          listEl.innerHTML = `<div style="padding:20px 10px;text-align:center;font-size:12.5px;color:#64748b;">No shortcuts found</div>`;
+          listEl.innerHTML = `<div style="padding:20px 10px;text-align:center;font-size:12.5px;color:#71717a;">No shortcuts found</div>`;
           renderPreview();
           return;
         }
@@ -3039,18 +3039,18 @@
           const item = document.createElement("button");
           item.type = "button";
           item.style.cssText =
-            "text-align:left;border:1px solid transparent;border-radius:8px;padding:8px 10px;cursor:pointer;" +
+            "text-align:left;border:1px solid transparent;border-radius:6px;padding:8px 10px;cursor:pointer;" +
             "display:flex;flex-direction:column;gap:2px;font-family:inherit;width:100%;" +
             (idx === selectedIdx
-              ? "background:#eef2ff;border-color:#c7d2fe;"
+              ? "background:#f4f4f5;border-color:#e4e4e7;"
               : "background:transparent;");
 
           item.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <span style="font-size:13px;font-weight:600;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.label || s.trigger)}</span>
+              <span style="font-size:13px;font-weight:600;color:#09090b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.label || s.trigger)}</span>
               <span class="trigger-badge">${escapeHtml(s.trigger)}</span>
             </div>
-            ${s.description ? `<span style="font-size:11.5px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.description)}</span>` : ""}
+            ${s.description ? `<span style="font-size:11.5px;color:#71717a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.description)}</span>` : ""}
           `;
           item.addEventListener("mouseenter", () => {
             selectedIdx = idx;
