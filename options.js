@@ -105,9 +105,10 @@
     btnDuplicate: document.getElementById("btn-duplicate"),
     btnDelete: document.getElementById("btn-delete"),
     btnTbLink: document.getElementById("btn-tb-link"),
-    btnTbInputField: document.getElementById("btn-tb-input-field"),
-    btnTbMore: document.getElementById("btn-tb-more"),
-    morePopover: document.getElementById("more-popover"),
+    btnCancel: document.getElementById("btn-cancel"),
+    insertPanel: document.getElementById("insert-panel"),
+    btnTbMore: null,
+    morePopover: null,
     moreNestList: document.getElementById("more-nest-list"),
     // Field builder modal
     fieldModalBackdrop: document.getElementById("field-modal-backdrop"),
@@ -1305,6 +1306,10 @@
     else if (cmd === "underline") document.execCommand("underline", false, null);
     else if (cmd === "ul") document.execCommand("insertUnorderedList", false, null);
     else if (cmd === "ol") document.execCommand("insertOrderedList", false, null);
+    else if (cmd === "clear") {
+      document.execCommand("removeFormat", false, null);
+      document.execCommand("unlink", false, null);
+    }
 
     saveVisualRange();
     updateToolbarActiveStates();
@@ -1575,6 +1580,16 @@
     captureEditorBaseline();
   }
 
+  function handleCancelEdit() {
+    if (activeSnippetId && snippets.some((s) => s.id === activeSnippetId)) {
+      selectSnippet(activeSnippetId, { skipDirtyCheck: true });
+    } else if (snippets.length > 0) {
+      selectSnippet(snippets[0].id, { skipDirtyCheck: true });
+    } else {
+      startNewSnippet({ skipDirtyCheck: true });
+    }
+  }
+
   function startNewSnippet({ skipDirtyCheck = false } = {}) {
     if (!skipDirtyCheck && !confirmDiscardIfDirty()) {
       return;
@@ -1756,6 +1771,7 @@
     els.btnNew.addEventListener("click", () => startNewSnippet());
     els.btnDuplicate.addEventListener("click", handleDuplicateSnippet);
     els.btnDelete.addEventListener("click", handleDeleteSnippet);
+    els.btnCancel.addEventListener("click", handleCancelEdit);
     els.snippetForm.addEventListener("submit", handleSaveSnippet);
 
     // Track dirty state on metadata fields
@@ -1859,23 +1875,21 @@
     els.btnTbLink.addEventListener("mousedown", (e) => e.preventDefault());
     els.btnTbLink.addEventListener("click", openLinkModal);
 
-    els.btnTbInputField.addEventListener("mousedown", (e) => e.preventDefault());
-    els.btnTbInputField.addEventListener("click", () => openFieldModal());
-
-    els.btnTbMore.addEventListener("mousedown", (e) => e.preventDefault());
-    els.btnTbMore.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleMorePopover();
-    });
-
-    // Popover token insertion
-    els.morePopover.addEventListener("click", (e) => {
-      const item = e.target.closest("[data-insert-token]");
-      if (!item) return;
-      const token = item.dataset.insertToken;
-      closeMorePopover();
-      insertTokenAtCursor(token);
-    });
+    // Insert panel: fill-in chips, variables, and nested shortcuts
+    if (els.insertPanel) {
+      els.insertPanel.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button")) e.preventDefault(); // Keep the editor selection
+      });
+      els.insertPanel.addEventListener("click", (e) => {
+        const fieldBtn = e.target.closest("[data-open-field]");
+        if (fieldBtn) {
+          openFieldModal({ initialType: fieldBtn.dataset.openField });
+          return;
+        }
+        const item = e.target.closest("[data-insert-token]");
+        if (item) insertTokenAtCursor(item.dataset.insertToken);
+      });
+    }
 
     // Field builder modal events
     els.fieldTypeGrid.addEventListener("click", (e) => {
@@ -1924,9 +1938,9 @@
     // Global click-outside & keyboard shortcuts
     document.addEventListener("click", (e) => {
       if (
+        els.morePopover &&
         els.morePopover.classList.contains("open") &&
-        !els.morePopover.contains(e.target) &&
-        !els.btnTbMore.contains(e.target)
+        !els.morePopover.contains(e.target)
       ) {
         closeMorePopover();
       }
@@ -1949,7 +1963,7 @@
           closeLinkModal();
           return;
         }
-        if (els.morePopover.classList.contains("open")) {
+        if (els.morePopover && els.morePopover.classList.contains("open")) {
           closeMorePopover();
           return;
         }

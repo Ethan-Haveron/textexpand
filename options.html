@@ -1110,8 +1110,6 @@
       padding: 10px 16px;
       border-top: 1px solid var(--border);
       background: #fafafa;
-      border-bottom-left-radius: 16px;
-      border-bottom-right-radius: 16px;
     }
 
     .toolbar-group {
@@ -1742,6 +1740,304 @@
       opacity: 1;
       transform: translateY(0);
     }
+  
+    /* ---- Shortcut editor layout (v2) ---- */
+    .editor-pane {
+      max-width: 1240px;
+      margin: 0;
+      padding: 32px 40px 48px;
+    }
+
+    @media (max-width: 720px) {
+      .editor-pane {
+        padding: 20px 16px 32px;
+      }
+    }
+
+    .editor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .editor-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .editor-header h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .active-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .editor-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 32px;
+      align-items: start;
+    }
+
+    @media (max-width: 1180px) {
+      .editor-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .editor-main {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 720px) {
+      .form-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .form-field > label,
+    .form-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .form-hint {
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .form-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .editor-main .input {
+      height: 36px;
+      border-color: var(--border);
+    }
+
+    .editor-main .trigger-input-group {
+      height: 36px;
+      border-color: var(--border);
+    }
+
+    .editor-main .trigger-prefix-lock {
+      background: var(--surface-subtle);
+      border-right-color: var(--border);
+      color: var(--text-muted);
+    }
+
+    .content-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      overflow: hidden;
+      transition: border-color 120ms, box-shadow 120ms;
+    }
+
+    .content-box:focus-within {
+      border-color: var(--ring);
+      box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.35);
+    }
+
+    .content-box .wysiwyg-editor,
+    .content-box .raw-source-editor {
+      min-height: 320px;
+      max-height: 60vh;
+      padding: 14px 16px 20px;
+    }
+
+    .content-box .editor-toolbar {
+      justify-content: flex-start;
+      gap: 2px;
+      padding: 6px 8px;
+      border-radius: 0;
+      background: var(--surface-subtle);
+    }
+
+    .content-box .tb-btn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 6px;
+      color: var(--text-muted);
+    }
+
+    .content-box .tb-btn:hover {
+      color: var(--text);
+    }
+
+    .tb-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .content-box .tb-divider {
+      height: 16px;
+      margin: 0 4px;
+      background: var(--border);
+    }
+
+    .content-box .body-stats {
+      margin-left: auto;
+      padding-right: 6px;
+    }
+
+    .editor-main .error-msg:empty {
+      display: none;
+    }
+
+    .editor-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .editor-actions-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .editor-main .help-hint {
+      margin-top: -6px;
+    }
+
+    .insert-panel {
+      position: sticky;
+      top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      max-height: calc(100vh - 48px);
+      overflow-y: auto;
+    }
+
+    @media (max-width: 1180px) {
+      .insert-panel {
+        position: static;
+        max-height: none;
+      }
+    }
+
+    .insert-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .insert-section-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .info-dot {
+      display: inline-flex;
+      color: var(--text-muted);
+      cursor: help;
+    }
+
+    .info-dot svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 8px 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #ffffff;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 100ms, border-color 100ms;
+    }
+
+    .chip:hover {
+      background: var(--accent-soft);
+      border-color: var(--border-strong);
+    }
+
+    .chip:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
+
+    .chip-icon {
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .insert-panel .popover-scroll {
+      max-height: 200px;
+      padding: 4px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .snippet-preview {
+      font-size: 12px;
+    }
   </style>
 </head>
 <body>
@@ -1813,55 +2109,34 @@
 
           <main class="editor-pane">
             <form id="snippet-form" novalidate>
-              <div class="editor-surface">
-                <div class="editor-topbar">
-                  <div class="editor-topbar-left">
-                    <h2 id="editor-heading">Edit Shortcut</h2>
-                    <span class="count-pill" id="editor-mode-pill">Ready</span>
-                  </div>
-                  <div class="editor-topbar-right">
-                    <label class="checkbox-inline" style="margin-right:4px;">
-                      <input type="checkbox" id="field-enabled" checked />
-                      <span>Active</span>
-                    </label>
-                    <button type="button" class="btn btn-secondary btn-sm" id="btn-duplicate" title="Create a copy of this shortcut">Duplicate</button>
-                    <button type="button" class="btn btn-danger btn-sm" id="btn-delete">Delete</button>
-                    <button type="submit" class="btn btn-primary btn-sm" id="btn-save">Save</button>
-                  </div>
+              <div class="editor-header">
+                <div class="editor-header-left">
+                  <h1 id="editor-heading">Edit Shortcut</h1>
+                  <span class="count-pill" id="editor-mode-pill">Ready</span>
                 </div>
+                <div class="active-toggle">
+                  <span>Active</span>
+                  <label class="switch-label" title="Turn this shortcut on or off">
+                    <input type="checkbox" id="field-enabled" checked />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+              </div>
 
-                <div class="editor-meta">
-                  <div class="meta-row-primary">
-                    <div class="meta-field">
+              <div class="editor-layout">
+                <div class="editor-main">
+                  <div class="form-row">
+                    <div class="form-field">
                       <label for="field-label">Name</label>
-                      <input
-                        type="text"
-                        id="field-label"
-                        class="input"
-                        placeholder="e.g., Meeting Follow-up"
-                        required
-                      />
+                      <input type="text" id="field-label" class="input" placeholder="e.g. Meeting follow-up" required />
                     </div>
-                    <div class="meta-field">
-                      <label for="field-folder">Folder</label>
-                      <input
-                        type="text"
-                        id="field-folder"
-                        class="input"
-                        list="folder-suggestions"
-                        placeholder="e.g., Templates"
-                        autocomplete="off"
-                      />
-                      <datalist id="folder-suggestions"></datalist>
-                    </div>
-                    <div class="meta-field">
-                      <label for="field-prefix">Prefix</label>
-                      <select
-                        id="field-prefix"
-                        class="select"
-                        style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600;"
-                        aria-label="Trigger prefix"
-                      >
+                    <div class="form-field">
+                      <label for="field-trigger">Trigger</label>
+                      <div class="trigger-input-group">
+                        <span class="trigger-prefix-lock" id="field-prefix-lock" title="Change the prefix for new shortcuts in Settings">/</span>
+                        <input type="text" id="field-trigger" class="trigger-keyword-input" placeholder="meet" autocomplete="off" spellcheck="false" required />
+                      </div>
+                      <select id="field-prefix" class="select" hidden aria-hidden="true" tabindex="-1">
                         <option value="/">/</option>
                         <option value=";">;</option>
                         <option value=":">:</option>
@@ -1873,87 +2148,111 @@
                         <option value="">None</option>
                       </select>
                     </div>
-                    <div class="meta-field">
-                      <label for="field-trigger">Trigger</label>
-                      <div class="trigger-input-group">
-                        <span
-                          class="trigger-prefix-lock"
-                          id="field-prefix-lock"
-                          title="Locked trigger prefix — change it using the Prefix dropdown"
-                        >/</span>
-                        <input
-                          type="text"
-                          id="field-trigger"
-                          class="trigger-keyword-input"
-                          placeholder="e.g., meet"
-                          autocomplete="off"
-                          spellcheck="false"
-                          required
-                        />
+                  </div>
+
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="field-description">Description <span class="form-hint">(optional)</span></label>
+                      <input type="text" id="field-description" class="input" placeholder="Shown in Command Palette search" />
+                    </div>
+                    <div class="form-field">
+                      <label for="field-folder">Folder <span class="form-hint">(optional)</span></label>
+                      <input type="text" id="field-folder" class="input" list="folder-suggestions" placeholder="e.g. Templates" autocomplete="off" />
+                      <datalist id="folder-suggestions"></datalist>
+                    </div>
+                  </div>
+
+                  <div class="form-field">
+                    <div class="form-label-row">
+                      <label class="form-label" for="wysiwyg-editor">Content</label>
+                      <div class="mode-switch" role="group" aria-label="Editor mode">
+                        <button type="button" class="mode-switch-btn active" id="btn-mode-visual">Visual</button>
+                        <button type="button" class="mode-switch-btn" id="btn-mode-source">Source</button>
+                      </div>
+                    </div>
+                    <div class="content-box">
+                      <div class="wysiwyg-wrap" id="wysiwyg-wrap">
+                        <div
+                          id="wysiwyg-editor"
+                          class="wysiwyg-editor"
+                          contenteditable="true"
+                          spellcheck="true"
+                          data-placeholder="Write your shortcut here. Click anything in the panel on the right to add it where your cursor is."
+                        ></div>
+                        <textarea
+                          id="field-body"
+                          class="raw-source-editor"
+                          placeholder="Raw template syntax, e.g. Hi {{=name|there}}, **bold**, {{choice:Tone|Warm|Direct}}"
+                        ></textarea>
+                      </div>
+                      <div class="editor-toolbar" role="toolbar" aria-label="Formatting">
+                        <button type="button" class="tb-btn" data-cmd="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
+                        <button type="button" class="tb-btn" data-cmd="italic" title="Italic (Ctrl+I)"><em>I</em></button>
+                        <span class="tb-divider" aria-hidden="true"></span>
+                        <button type="button" class="tb-btn" id="btn-tb-link" title="Insert link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
+                        <button type="button" class="tb-btn" data-cmd="ol" title="Numbered list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg></button>
+                        <button type="button" class="tb-btn" data-cmd="ul" title="Bullet list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+                        <span class="tb-divider" aria-hidden="true"></span>
+                        <button type="button" class="tb-btn" data-cmd="clear" title="Clear formatting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3"/><path d="M5 20h6"/><path d="M13 4 8 20"/><path d="m15 15 5 5"/><path d="m20 15-5 5"/></svg></button>
+                        <span class="body-stats" id="body-stats">0 chars · 0 words</span>
                       </div>
                     </div>
                   </div>
 
-                  <input
-                    type="text"
-                    id="field-description"
-                    class="description-input"
-                    placeholder="Add a short description (optional — shown in Command Palette search)..."
-                    aria-label="Snippet description"
-                  />
-                </div>
+                  <div class="error-msg" id="form-error" role="alert"></div>
 
-                <div class="wysiwyg-wrap" id="wysiwyg-wrap">
-                  <div class="wysiwyg-mode-bar">
-                    <span class="body-stats" id="body-stats">0 chars · 0 words</span>
-                    <div class="mode-switch" role="group" aria-label="Editor mode">
-                      <button type="button" class="mode-switch-btn active" id="btn-mode-visual">Visual</button>
-                      <button type="button" class="mode-switch-btn" id="btn-mode-source">Source</button>
+                  <div class="editor-actions">
+                    <div class="editor-actions-group">
+                      <button type="button" class="btn btn-danger" id="btn-delete">Delete</button>
+                      <button type="button" class="btn btn-secondary" id="btn-duplicate" title="Create a copy of this shortcut">Duplicate</button>
+                    </div>
+                    <div class="editor-actions-group">
+                      <button type="button" class="btn btn-secondary" id="btn-cancel" title="Discard unsaved changes">Cancel</button>
+                      <button type="submit" class="btn btn-primary" id="btn-save">Save</button>
                     </div>
                   </div>
 
-                  <div
-                    id="wysiwyg-editor"
-                    class="wysiwyg-editor"
-                    contenteditable="true"
-                    spellcheck="true"
-                    data-placeholder="Write your snippet here. Use the toolbar below to format text or insert live fill-in pills..."
-                  ></div>
-
-                  <textarea
-                    id="field-body"
-                    class="raw-source-editor"
-                    placeholder="Raw QuickExpand template syntax (e.g., Hi {{=name|there}}, **bold**, __underline__, {{choice:Tone|Warm|Direct}})"
-                  ></textarea>
-                </div>
-
-                <div class="editor-toolbar" role="toolbar" aria-label="Formatting and dynamic fields">
-                  <div class="toolbar-group">
-                    <button type="button" class="tb-btn" data-cmd="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
-                    <button type="button" class="tb-btn" data-cmd="italic" title="Italic (Ctrl+I)"><em>I</em></button>
-                    <button type="button" class="tb-btn" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
-                    <span class="tb-divider" aria-hidden="true"></span>
-                    <button type="button" class="tb-btn" data-cmd="ul" title="Bullet list">• List</button>
-                    <button type="button" class="tb-btn" data-cmd="ol" title="Numbered list">1. List</button>
-                    <button type="button" class="tb-btn" id="btn-tb-link" title="Insert clickable link or dynamic link prompt">🔗 Link</button>
-                  </div>
-
-                  <div class="toolbar-group">
-                    <button type="button" class="tb-btn tb-btn-primary" id="btn-tb-input-field" title="Insert a fill-in field, dropdown, toggle, or multi-line box">
-                      <span>＋ Input Field</span>
-                    </button>
-                    <button type="button" class="tb-btn tb-btn-more" id="btn-tb-more" title="Insert Date & Time, Clipboard, Cursor, or Nest Snippet">
-                      <span>＋ More ▾</span>
-                    </button>
+                  <div class="help-hint">
+                    Click a field in the editor to change it · Dashed fields stay in sync · <span class="shortcut-kbd">Ctrl+S</span> to save
                   </div>
                 </div>
+
+                <aside class="insert-panel" id="insert-panel" aria-label="Insert into shortcut">
+            <section class="insert-section">
+              <h3 class="insert-section-title">Fill-in fields<span class="info-dot" title="You fill these in when the shortcut expands"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
+              <div class="chip-row">
+                <button type="button" class="chip" data-open-field="fill">Text field<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-field="name">Name<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-field="note">Long text<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-field="choice">Multiple choice<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-field="toggle">Optional block<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-open-field="link">Link prompt<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
               </div>
-
-              <div class="editor-status-bar">
-                <div class="error-msg" id="form-error" role="alert"></div>
-                <div class="help-hint">
-                  Click any pill to edit it · Dashed pills sync identical names · <span class="shortcut-kbd">Ctrl+S</span> to save
-                </div>
+            </section>
+            <section class="insert-section">
+              <h3 class="insert-section-title">Date &amp; time<span class="info-dot" title="Filled in automatically when the shortcut expands"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
+              <div class="chip-row">
+                <button type="button" class="chip" data-insert-token="{{date}}">Date<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-insert-token="{{time}}">Time<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-insert-token="{{datetime}}">Date &amp; time<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-insert-token="{{day}}">Day<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-insert-token="{{month}}">Month<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-insert-token="{{year}}">Year<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-insert-token="{{date+7d}}">In 7 days<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+              </div>
+            </section>
+            <section class="insert-section">
+              <h3 class="insert-section-title">Other<span class="info-dot" title="Inserted automatically when the shortcut expands"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
+              <div class="chip-row">
+                <button type="button" class="chip" data-insert-token="{{clipboard}}">Clipboard contents<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+                <button type="button" class="chip" data-insert-token="{{cursor}}">Cursor position<svg class="chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.4v5.2M5.4 8h5.2"/></svg></button>
+              </div>
+            </section>
+            <section class="insert-section">
+              <h3 class="insert-section-title">Another shortcut<span class="info-dot" title="Insert the full text of another saved shortcut"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.6"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg></span></h3>
+              <div class="popover-scroll" id="more-nest-list"></div>
+            </section>
+                </aside>
               </div>
             </form>
           </main>
@@ -2101,43 +2400,6 @@
         </div>
       </section>
     </div>
-  </div>
-
-  <!-- + More Toolbar Popover -->
-  <div class="popover-menu" id="more-popover" role="menu" aria-label="Insert dynamic variables">
-    <div class="popover-section-title">Date &amp; Time</div>
-    <button type="button" class="popover-item" data-insert-token="{{date}}">
-      <span>Today's Date</span><span class="popover-item-sub">{{date}}</span>
-    </button>
-    <button type="button" class="popover-item" data-insert-token="{{time}}">
-      <span>Current Time</span><span class="popover-item-sub">{{time}}</span>
-    </button>
-    <button type="button" class="popover-item" data-insert-token="{{datetime}}">
-      <span>Date &amp; Time</span><span class="popover-item-sub">{{datetime}}</span>
-    </button>
-    <button type="button" class="popover-item" data-insert-token="{{day}}">
-      <span>Day of Week</span><span class="popover-item-sub">{{day}}</span>
-    </button>
-    <button type="button" class="popover-item" data-insert-token="{{month}}">
-      <span>Month</span><span class="popover-item-sub">{{month}}</span>
-    </button>
-    <button type="button" class="popover-item" data-insert-token="{{year}}">
-      <span>Year</span><span class="popover-item-sub">{{year}}</span>
-    </button>
-    <button type="button" class="popover-item" data-insert-token="{{date+7d}}">
-      <span>Date +7 Days</span><span class="popover-item-sub">{{date+7d}}</span>
-    </button>
-    <div class="popover-divider"></div>
-    <div class="popover-section-title">System</div>
-    <button type="button" class="popover-item" data-insert-token="{{clipboard}}">
-      <span>Clipboard Text</span><span class="popover-item-sub">{{clipboard}}</span>
-    </button>
-    <button type="button" class="popover-item" data-insert-token="{{cursor}}">
-      <span>Cursor Position</span><span class="popover-item-sub">{{cursor}}</span>
-    </button>
-    <div class="popover-divider"></div>
-    <div class="popover-section-title">Nest Another Shortcut</div>
-    <div class="popover-scroll" id="more-nest-list"></div>
   </div>
 
   <!-- Input Field Builder / Pill Editor Modal -->
